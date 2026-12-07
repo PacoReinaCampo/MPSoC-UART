@@ -11,7 +11,7 @@
 //                                                                            //
 //              Peripheral-BFM for MPSoC                                      //
 //              Bus Functional Model for MPSoC                                //
-//              AMBA4 AXI-Lite Bus Interface                                  //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -38,53 +38,22 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_bfm_master_apb4 (
-
+module peripheral_bfm_master_apb4 #(
+  parameter APB_ADDR_WIDTH = 12,
+  parameter APB_DATA_WIDTH = 32
+) (
   // Global Signals
-  input wire aclk,
-  input wire aresetn, // Active LOW
+  input  logic                      PCLK,
+  input  logic                      PRESETn,
 
-  // Write Address Channel
-  output reg  [ 3:0] awid,     // Address Write ID
-  output reg  [31:0] awadr,    // Write Address
-  output reg  [ 3:0] awlen,    // Burst Length
-  output reg  [ 2:0] awsize,   // Burst Size
-  output reg  [ 1:0] awburst,  // Burst Type
-  output reg  [ 1:0] awlock,   // Lock Type
-  output reg  [ 3:0] awcache,  // Cache Type
-  output reg  [ 2:0] awprot,   // Protection Type
-  output reg         awvalid,  // Write Address Valid   
-  input  wire        awready,  // Write Address Ready
-
-  // Write Data Channel
-  output reg  [ 3:0] wid,     // Write ID
-  output reg  [31:0] wrdata,  // Write Data
-  output reg  [ 3:0] wstrb,   // Write Strobes
-  output reg         wlast,   // Write Last
-  output reg         wvalid,  // Write Valid   
-  input  wire        wready,  // Write Ready
-
-  // Write Response CHannel
-  output reg  [3:0] bid,     // Response ID
-  output reg  [1:0] bresp,   // Write Response
-  output reg        bvalid,  // Write Response Valid   
-  input  wire       bready,  // Response Ready
-
-  // Read Address Channel
-  output reg  [ 3:0] arid,     // Read Address ID
-  output reg  [31:0] araddr,   // Read Address
-  output reg  [ 3:0] arlen,    // Burst Length
-  output reg  [ 2:0] arsize,   // Burst Size
-  output reg  [ 1:0] arlock,   // Lock Type
-  output reg  [ 3:0] arcache,  // Cache Type
-  output reg  [ 2:0] arprot,   // Protection Type
-  output reg         arvalid,  // Read Address Valid   
-  input  wire        arready,  // Read Address Ready
-  input  wire [ 3:0] rid,      // Read ID
-  input  wire [31:0] rdata,    // Read Data
-  input  wire [ 1:0] rresp,    // Read Response
-  input  wire        rlast,    // Read Last
-  input  wire        rvalid,   // Read Valid
-  output reg         rready    // Read Ready
+  // APB4 Master Interface
+  output logic [APB_ADDR_WIDTH-1:0] PADDR,
+  output logic [APB_DATA_WIDTH-1:0] PWDATA,
+  output logic                      PWRITE,
+  output logic                      PSEL,
+  output logic                      PENABLE,
+  input  logic [APB_DATA_WIDTH-1:0] PRDATA,
+  input  logic                      PREADY,
+  input  logic                      PSLVERR
 );
-endmodule  // peripheral_bfm_master_generic_apb4
+endmodule  // peripheral_bfm_master_apb4

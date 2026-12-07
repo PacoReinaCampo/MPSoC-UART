@@ -42,10 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/osvvm/application/peripheral/axi4/peripheral_osvvm_design.vhd
-../../../../../../../verification/osvvm/application/peripheral/axi4/peripheral_osvvm_design_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/axi4/peripheral_axi4_pkg.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_fifo.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_interrupt.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_rx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_tx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_axi4.vhd
+../../../../../../../verification/osvvm/application/peripheral/axi4/peripheral_design.vhd
 
-../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_osvvm_model.vhd
-../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_osvvm_model_pkg.vhd
+../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_model.vhd
 
-../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_osvvm_testbench.vhd
+../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_testbench.vhd

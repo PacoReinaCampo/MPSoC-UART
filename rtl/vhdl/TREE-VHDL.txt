@@ -1,8 +1,26 @@
 code
+├── bfm
+│   ├── ahb4
+│   │   ├── peripheral_bfm_master_ahb4.vhd
+│   │   └── peripheral_bfm_slave_ahb4.vhd
+│   ├── apb4
+│   │   ├── peripheral_bfm_master_apb4.vhd
+│   │   └── peripheral_bfm_slave_apb4.vhd
+│   ├── axi4
+│   │   ├── peripheral_bfm_master_axi4.vhd
+│   │   └── peripheral_bfm_slave_axi4.vhd
+│   ├── bb
+│   │   ├── peripheral_bfm_master_bb.vhd
+│   │   └── peripheral_bfm_slave_bb.vhd
+│   ├── tl
+│   │   ├── peripheral_bfm_master_tl.vhd
+│   │   └── peripheral_bfm_slave_tl.vhd
+│   └── wb
+│       ├── peripheral_bfm_master_wb.vhd
+│       └── peripheral_bfm_slave_wb.vhd
 ├── peripheral
 │   ├── ahb4
-│   │   ├── peripheral_apb2ahb.vhd
-│   │   ├── peripheral_uart_apb4.vhd
+│   │   ├── peripheral_uart_ahb4.vhd
 │   │   ├── peripheral_uart_fifo.vhd
 │   │   ├── peripheral_uart_interrupt.vhd
 │   │   ├── peripheral_uart_rx.vhd
@@ -14,7 +32,6 @@ code
 │   │   ├── peripheral_uart_rx.vhd
 │   │   └── peripheral_uart_tx.vhd
 │   ├── axi4
-│   │   ├── peripheral_apb2axi.vhd
 │   │   ├── peripheral_uart_axi4.vhd
 │   │   ├── peripheral_uart_fifo.vhd
 │   │   ├── peripheral_uart_interrupt.vhd
@@ -23,19 +40,14 @@ code
 │   ├── bb
 │   │   └── peripheral_uart_bb.vhd
 │   ├── tl
-│   │   ├── peripheral_raminfr_wb.vhd
-│   │   ├── peripheral_uart_peripheral_bridge_wb.vhd
-│   │   ├── peripheral_uart_receiver_wb.vhd
-│   │   ├── peripheral_uart_regs_wb.vhd
-│   │   ├── peripheral_uart_rfifo_wb.vhd
-│   │   ├── peripheral_uart_sync_flops_wb.vhd
-│   │   ├── peripheral_uart_tfifo_wb.vhd
-│   │   ├── peripheral_uart_transmitter_wb.vhd
-│   │   ├── peripheral_uart_wb.vhd
-│   │   └── peripheral_wb2tl.vhd
+│   │   ├── peripheral_uart_fifo.vhd
+│   │   ├── peripheral_uart_interrupt.vhd
+│   │   ├── peripheral_uart_rx.vhd
+│   │   ├── peripheral_uart_tl.vhd
+│   │   └── peripheral_uart_tx.vhd
 │   └── wb
 │       ├── peripheral_raminfr_wb.vhd
-│       ├── peripheral_uart_peripheral_bridge_wb.vhd
+│       ├── peripheral_uart_bridge_wb.vhd
 │       ├── peripheral_uart_receiver_wb.vhd
 │       ├── peripheral_uart_regs_wb.vhd
 │       ├── peripheral_uart_rfifo_wb.vhd
@@ -61,4 +73,4 @@ code
         └── wb
             └── peripheral_wb_pkg.vhd
 
-16 directories, 45 files
+23 directories, 50 files

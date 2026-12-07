@@ -1,41 +1,29 @@
 application
 ├── bfm
 │   ├── ahb4
-│   │   ├── peripheral_osvvm_design_pkg.vhd
-│   │   └── peripheral_osvvm_design.vhd
+│   │   └── peripheral_design.vhd
 │   ├── apb4
-│   │   ├── peripheral_osvvm_design_pkg.vhd
-│   │   └── peripheral_osvvm_design.vhd
+│   │   └── peripheral_design.vhd
 │   ├── axi4
-│   │   ├── peripheral_osvvm_design_pkg.vhd
-│   │   └── peripheral_osvvm_design.vhd
+│   │   └── peripheral_design.vhd
 │   ├── bb
-│   │   ├── peripheral_osvvm_design_pkg.vhd
-│   │   └── peripheral_osvvm_design.vhd
+│   │   └── peripheral_design.vhd
 │   ├── tl
-│   │   ├── peripheral_osvvm_design_pkg.vhd
-│   │   └── peripheral_osvvm_design.vhd
+│   │   └── peripheral_design.vhd
 │   └── wb
-│       ├── peripheral_osvvm_design_pkg.vhd
-│       └── peripheral_osvvm_design.vhd
+│       └── peripheral_design.vhd
 └── peripheral
     ├── ahb4
-    │   ├── peripheral_osvvm_design_pkg.vhd
-    │   └── peripheral_osvvm_design.vhd
+    │   └── peripheral_design.vhd
     ├── apb4
-    │   ├── peripheral_osvvm_design_pkg.vhd
-    │   └── peripheral_osvvm_design.vhd
+    │   └── peripheral_design.vhd
     ├── axi4
-    │   ├── peripheral_osvvm_design_pkg.vhd
-    │   └── peripheral_osvvm_design.vhd
+    │   └── peripheral_design.vhd
     ├── bb
-    │   ├── peripheral_osvvm_design_pkg.vhd
-    │   └── peripheral_osvvm_design.vhd
+    │   └── peripheral_design.vhd
     ├── tl
-    │   ├── peripheral_osvvm_design_pkg.vhd
-    │   └── peripheral_osvvm_design.vhd
+    │   └── peripheral_design.vhd
     └── wb
-        ├── peripheral_osvvm_design_pkg.vhd
-        └── peripheral_osvvm_design.vhd
+        └── peripheral_design.vhd
 
-14 directories, 24 files
+14 directories, 12 files

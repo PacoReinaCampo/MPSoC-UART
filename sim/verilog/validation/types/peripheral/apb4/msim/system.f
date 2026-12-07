@@ -42,10 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/types/application/peripheral/apb4/peripheral_types_design.vhd
-../../../../../../../validation/types/application/peripheral/apb4/peripheral_types_design_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/apb4/peripheral_apb4_pkg.vhd
+../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_uart_fifo.vhd
+../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_uart_interrupt.vhd
+../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_uart_rx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_uart_tx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_uart_apb4.vhd
+../../../../../../../validation/types/application/peripheral/apb4/peripheral_design.vhd
 
-../../../../../../../validation/types/library/peripheral/apb4/peripheral_types_model.vhd
-../../../../../../../validation/types/library/peripheral/apb4/peripheral_types_model_pkg.vhd
+../../../../../../../validation/types/library/peripheral/apb4/peripheral_model.vhd
 
-../../../../../../../validation/types/library/peripheral/apb4/peripheral_types_testbench.vhd
+../../../../../../../validation/types/library/peripheral/apb4/peripheral_testbench.vhd

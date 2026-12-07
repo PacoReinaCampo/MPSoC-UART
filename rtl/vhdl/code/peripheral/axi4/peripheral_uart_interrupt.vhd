@@ -11,7 +11,7 @@
 --                                                                            --
 --              Peripheral-UART for MPSoC                                     --
 --              Universal Asynchronous Receiver-Transmitter for MPSoC         --
---              AMBA4 APB-Lite Bus Interface                                  --
+--              AMBA4 AXI4 Bus Interface                                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -86,24 +86,24 @@ begin
   -- Module Body
   ------------------------------------------------------------------------------
 
-  processing_0 : process (trigger_level_i)
+  processing_0 : process (all)
   begin
     trigger_level_reached <= '0';
     case ((trigger_level_i)) is
       when "00" =>
-        if (to_integer(unsigned(rx_elements_i)) = 1) then
+        if (to_integer(unsigned(rx_elements_i)) >= 1) then
           trigger_level_reached <= '1';
         end if;
       when "01" =>
-        if (to_integer(unsigned(rx_elements_i)) = 4) then
+        if (to_integer(unsigned(rx_elements_i)) >= 4) then
           trigger_level_reached <= '1';
         end if;
       when "10" =>
-        if (to_integer(unsigned(rx_elements_i)) = 8) then
+        if (to_integer(unsigned(rx_elements_i)) >= 8) then
           trigger_level_reached <= '1';
         end if;
       when "11" =>
-        if (to_integer(unsigned(rx_elements_i)) = 14) then
+        if (to_integer(unsigned(rx_elements_i)) >= 14) then
           trigger_level_reached <= '1';
         end if;
       when others =>
@@ -111,26 +111,31 @@ begin
     end case;
   end process;
 
-  processing_1 : process (clr_int_i)
+  processing_1 : process (all)
+    variable iir_v : std_logic_vector(3 downto 0);
   begin
     if (clr_int_i = "0000") then
-      iir_n <= iir_q;
+      iir_v := iir_q;
     else
-      iir_n <= iir_q and not (clr_int_i);
+      iir_v := iir_q and not (clr_int_i);
+      if (iir_v(3 downto 1) = "000") then
+        iir_v := "0001";
+      end if;
     end if;
     -- Receiver line status interrupt on: Overrun error, parity error, framing error or break interrupt
     if (IER_i(2) = '1' and error_i = '1') then
-      iir_n <= "1100";
+      iir_v := "1100";
     -- Received data available or trigger level reached in FIFO mode
     elsif (IER_i(0) = '1' and (trigger_level_reached = '1' or RDA_i = '1')) then
-      iir_n <= "1000";
+      iir_v := "1000";
     -- Character timeout indication
     elsif (IER_i(0) = '1' and CTI_i = '1') then
-      iir_n <= "1000";
+      iir_v := "1000";
     -- Transmitter holding register empty
     elsif (IER_i(1) = '1' and to_integer(unsigned(tx_elements_i)) = 0) then
-      iir_n <= "0100";
+      iir_v := "0100";
     end if;
+    iir_n <= iir_v;
   end process;
 
   processing_2 : process (clk_i, rstn_i)

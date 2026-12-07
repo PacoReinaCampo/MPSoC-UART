@@ -11,7 +11,7 @@
 --                                                                            --
 --              Peripheral-UART for MPSoC                                     --
 --              Universal Asynchronous Receiver-Transmitter for MPSoC         --
---              AMBA4 APB-Lite Bus Interface                                  --
+--              AMBA4 AXI4 Bus Interface                                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -45,33 +45,77 @@ use ieee.numeric_std.all;
 use ieee.math_real.all;
 
 use work.vhdl_pkg.all;
-use work.peripheral_apb4_pkg.all;
+use work.peripheral_axi4_pkg.all;
 
-entity peripheral_uart_apb4 is
+entity peripheral_uart_axi4 is
   generic (
-    APB_ADDR_WIDTH : integer := 12;     -- APB slaves are 4KB by default
-    APB_DATA_WIDTH : integer := 32      -- APB slaves are 4KB by default
+    AXI_ID_WIDTH   : integer := 4;
+    AXI_ADDR_WIDTH : integer := 32;
+    AXI_DATA_WIDTH : integer := 32;
+    AXI_STRB_WIDTH : integer := 4
     );
   port (
-    CLK     : in  std_logic;
-    RSTN    : in  std_logic;
-    PADDR   : in  std_logic_vector(APB_ADDR_WIDTH-1 downto 0);
-    PWDATA  : in  std_logic_vector(APB_DATA_WIDTH-1 downto 0);
-    PWRITE  : in  std_logic;
-    PSEL    : in  std_logic;
-    PENABLE : in  std_logic;
-    PRDATA  : out std_logic_vector(APB_DATA_WIDTH-1 downto 0);
-    PREADY  : out std_logic;
-    PSLVERR : out std_logic;
+    -- Global Signals
+    aclk    : in std_logic;
+    aresetn : in std_logic;
 
-    rx_i : in  std_logic;               -- Receiver input
-    tx_o : out std_logic;               -- Transmitter output
+    -- Write Address Channel
+    awid     : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+    awaddr   : in  std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
+    awlen    : in  std_logic_vector(7 downto 0);
+    awsize   : in  std_logic_vector(2 downto 0);
+    awburst  : in  std_logic_vector(1 downto 0);
+    awlock   : in  std_logic;
+    awcache  : in  std_logic_vector(3 downto 0);
+    awprot   : in  std_logic_vector(2 downto 0);
+    awqos    : in  std_logic_vector(3 downto 0);
+    awregion : in  std_logic_vector(3 downto 0);
+    awvalid  : in  std_logic;
+    awready  : out std_logic;
 
-    event_o : out std_logic             -- interrupt/event output
+    -- Write Data Channel
+    wdata  : in  std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
+    wstrb  : in  std_logic_vector(AXI_STRB_WIDTH-1 downto 0);
+    wlast  : in  std_logic;
+    wvalid : in  std_logic;
+    wready : out std_logic;
+
+    -- Write Response Channel
+    bid    : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+    bresp  : out std_logic_vector(1 downto 0);
+    bvalid : out std_logic;
+    bready : in  std_logic;
+
+    -- Read Address Channel
+    arid     : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+    araddr   : in  std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
+    arlen    : in  std_logic_vector(7 downto 0);
+    arsize   : in  std_logic_vector(2 downto 0);
+    arburst  : in  std_logic_vector(1 downto 0);
+    arlock   : in  std_logic;
+    arcache  : in  std_logic_vector(3 downto 0);
+    arprot   : in  std_logic_vector(2 downto 0);
+    arqos    : in  std_logic_vector(3 downto 0);
+    arregion : in  std_logic_vector(3 downto 0);
+    arvalid  : in  std_logic;
+    arready  : out std_logic;
+
+    -- Read Data Channel
+    rid    : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+    rdata  : out std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
+    rresp  : out std_logic_vector(1 downto 0);
+    rlast  : out std_logic;
+    rvalid : out std_logic;
+    rready : in  std_logic;
+
+    -- UART Signals
+    rx_i    : in  std_logic;            -- Receiver input
+    tx_o    : out std_logic;            -- Transmitter output
+    event_o : out std_logic             -- Interrupt/event output
     );
-end peripheral_uart_apb4;
+end peripheral_uart_axi4;
 
-architecture rtl of peripheral_uart_apb4 is
+architecture rtl of peripheral_uart_axi4 is
 
   ------------------------------------------------------------------------------
   -- Components
@@ -201,7 +245,36 @@ architecture rtl of peripheral_uart_apb4 is
   -- Variables
   ------------------------------------------------------------------------------
 
-  signal register_adr    : std_logic_vector(2 downto 0);
+  -- AXI4 Write Channel State
+  signal aw_active_q : std_logic;
+  signal aw_id_q     : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+  signal aw_addr_q   : std_logic_vector(2 downto 0);
+  signal aw_len_q    : std_logic_vector(7 downto 0);
+  signal aw_burst_q  : std_logic_vector(1 downto 0);
+  signal bid_q       : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+  signal bresp_q     : std_logic_vector(1 downto 0);
+  signal bvalid_q    : std_logic;
+  signal awready_s   : std_logic;
+  signal wready_s    : std_logic;
+
+  -- AXI4 Read Channel State
+  signal ar_active_q : std_logic;
+  signal ar_id_q     : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+  signal ar_addr_q   : std_logic_vector(2 downto 0);
+  signal ar_len_q    : std_logic_vector(7 downto 0);
+  signal ar_burst_q  : std_logic_vector(1 downto 0);
+  signal rid_q       : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+  signal rdata_q     : std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
+  signal rresp_q     : std_logic_vector(1 downto 0);
+  signal rlast_q     : std_logic;
+  signal rvalid_q    : std_logic;
+  signal arready_s   : std_logic;
+
+  signal axi_wr_en    : std_logic;
+  signal axi_rd_en    : std_logic;
+  signal rd_data_comb : std_logic_vector(7 downto 0);
+
+  -- UART Core Signals
   signal regs_n          : std_logic_matrix(9 downto 0)(7 downto 0);
   signal regs_q          : std_logic_matrix(9 downto 0)(7 downto 0);
   signal trigger_level_n : std_logic_vector(1 downto 0);
@@ -217,8 +290,8 @@ architecture rtl of peripheral_uart_apb4 is
   signal tx_ready : std_logic;
 
   -- rx flow control
-  signal apb_rx_ready : std_logic;
-  signal rx_valid     : std_logic;
+  signal rx_valid   : std_logic;
+  signal rx_err_clr : std_logic;
 
   signal tx_fifo_clr_n, tx_fifo_clr_q : std_logic;
   signal rx_fifo_clr_n, rx_fifo_clr_q : std_logic;
@@ -236,8 +309,7 @@ architecture rtl of peripheral_uart_apb4 is
   signal tx_elements : std_logic_vector(integer(log2(real(TX_FIFO_DEPTH))) downto 0);
   signal rx_elements : std_logic_vector(integer(log2(real(RX_FIFO_DEPTH))) downto 0);
 
-  signal cfg_div_i : std_logic_vector(15 downto 0);
-
+  signal cfg_div_i      : std_logic_vector(15 downto 0);
   signal data_rx_fifo_i : std_logic_vector(8 downto 0);
 
 begin
@@ -245,11 +317,10 @@ begin
   -- Module Body
   ------------------------------------------------------------------------------
 
-  -- TO-DO: check that stop bits are really not necessary here
   peripheral_uart_rx_i : peripheral_uart_rx
     port map (
-      clk_i           => CLK,
-      rstn_i          => RSTN,
+      clk_i           => aclk,
+      rstn_i          => aresetn,
       rx_i            => rx_i,
       cfg_en_i        => '1',
       cfg_div_i       => cfg_div_i,
@@ -257,7 +328,7 @@ begin
       cfg_bits_i      => regs_q(LCR)(1 downto 0),
       busy_o          => open,
       err_o           => parity_error,
-      err_clr_i       => '1',
+      err_clr_i       => rx_err_clr,
       rx_data_o       => rx_data,
       rx_valid_o      => rx_valid,
       rx_ready_i      => rx_ready
@@ -265,8 +336,8 @@ begin
 
   peripheral_uart_tx_i : peripheral_uart_tx
     port map (
-      clk_i           => CLK,
-      rstn_i          => RSTN,
+      clk_i           => aclk,
+      rstn_i          => aresetn,
       tx_o            => tx_o,
       busy_o          => open,
       cfg_en_i        => '1',
@@ -280,7 +351,8 @@ begin
       tx_ready_o => tx_ready
       );
 
-  cfg_div_i <= regs_q(DLM+8) & regs_q(DLL+8);
+  rx_err_clr <= rx_valid and rx_ready;
+  cfg_div_i  <= regs_q(DLM+8) & regs_q(DLL+8);
 
   uart_rx_fifo_i : peripheral_uart_fifo
     generic map (
@@ -289,8 +361,8 @@ begin
       LOG_BUFFER_DEPTH => integer(log2(real(RX_FIFO_DEPTH)))
       )
     port map (
-      clk_i  => CLK,
-      rstn_i => RSTN,
+      clk_i  => aclk,
+      rstn_i => aresetn,
 
       clr_i => rx_fifo_clr_q,
 
@@ -314,8 +386,8 @@ begin
       LOG_BUFFER_DEPTH => integer(log2(real(TX_FIFO_DEPTH)))
       )
     port map (
-      clk_i  => CLK,
-      rstn_i => RSTN,
+      clk_i  => aclk,
+      rstn_i => aresetn,
 
       clr_i => tx_fifo_clr_q,
 
@@ -327,7 +399,6 @@ begin
 
       valid_i => fifo_tx_valid,
       data_i  => fifo_tx_data,
-      -- not needed since we are getting the status via the fifo population
       ready_o => open
       );
 
@@ -337,11 +408,11 @@ begin
       RX_FIFO_DEPTH => RX_FIFO_DEPTH
       )
     port map (
-      clk_i  => CLK,
-      rstn_i => RSTN,
+      clk_i  => aclk,
+      rstn_i => aresetn,
 
       IER_i => regs_q(IER)(2 downto 0),  -- interrupt enable register
-      RDA_i => regs_n(LSR)(5),           -- receiver data available
+      RDA_i => regs_n(LSR)(0),           -- receiver data available
       CTI_i => '0',                      -- character timeout indication
 
       error_i         => regs_n(LSR)(2),
@@ -355,49 +426,155 @@ begin
       IIR_o       => IIR_o
       );
 
+  -- Native AXI4 Write Channel Control
+  awready_s <= not aw_active_q and not bvalid_q;
+  wready_s  <= aw_active_q and not bvalid_q;
+  awready   <= awready_s;
+  wready    <= wready_s;
+  bid       <= bid_q;
+  bresp     <= bresp_q;
+  bvalid    <= bvalid_q;
+  axi_wr_en <= aw_active_q and wvalid and wready_s and wstrb(0);
+
+  processing_axi_wr : process (aclk, aresetn)
+  begin
+    if (aresetn = '0') then
+      aw_active_q <= '0';
+      aw_id_q     <= (others => '0');
+      aw_addr_q   <= (others => '0');
+      aw_len_q    <= (others => '0');
+      aw_burst_q  <= (others => '0');
+      bid_q       <= (others => '0');
+      bresp_q     <= AXI_RESPONSE_OKAY;
+      bvalid_q    <= '0';
+    elsif (rising_edge(aclk)) then
+      if (bvalid_q = '1' and bready = '1') then
+        bvalid_q <= '0';
+      end if;
+
+      if (awvalid = '1' and awready_s = '1') then
+        aw_active_q <= '1';
+        aw_id_q     <= awid;
+        aw_addr_q   <= awaddr(2 downto 0);
+        aw_len_q    <= awlen;
+        aw_burst_q  <= awburst;
+      elsif (aw_active_q = '1' and wvalid = '1' and wready_s = '1') then
+        if (wlast = '1' or aw_len_q = X"00") then
+          aw_active_q <= '0';
+          bid_q       <= aw_id_q;
+          bresp_q     <= AXI_RESPONSE_OKAY;
+          bvalid_q    <= '1';
+        else
+          aw_len_q <= std_logic_vector(unsigned(aw_len_q) - to_unsigned(1, 8));
+          if (aw_burst_q = AXI_BURST_TYPE_INCR) then
+            aw_addr_q <= std_logic_vector(unsigned(aw_addr_q) + to_unsigned(1, 3));
+          end if;
+        end if;
+      end if;
+    end if;
+  end process;
+
+  -- Native AXI4 Read Channel Control
+  arready_s <= not ar_active_q and not rvalid_q;
+  arready   <= arready_s;
+  rid       <= rid_q;
+  rdata     <= rdata_q;
+  rresp     <= rresp_q;
+  rlast     <= rlast_q;
+  rvalid    <= rvalid_q;
+  axi_rd_en <= ar_active_q and (not rvalid_q or rready);
+
+  processing_axi_rd : process (aclk, aresetn)
+  begin
+    if (aresetn = '0') then
+      ar_active_q <= '0';
+      ar_id_q     <= (others => '0');
+      ar_addr_q   <= (others => '0');
+      ar_len_q    <= (others => '0');
+      ar_burst_q  <= (others => '0');
+      rid_q       <= (others => '0');
+      rdata_q     <= (others => '0');
+      rresp_q     <= AXI_RESPONSE_OKAY;
+      rlast_q     <= '0';
+      rvalid_q    <= '0';
+    elsif (rising_edge(aclk)) then
+      if (arvalid = '1' and arready_s = '1') then
+        ar_active_q <= '1';
+        ar_id_q     <= arid;
+        ar_addr_q   <= araddr(2 downto 0);
+        ar_len_q    <= arlen;
+        ar_burst_q  <= arburst;
+      end if;
+
+      if (axi_rd_en = '1') then
+        rid_q    <= ar_id_q;
+        rdata_q  <= std_logic_vector(to_unsigned(0, AXI_DATA_WIDTH-8)) & rd_data_comb;
+        rresp_q  <= AXI_RESPONSE_OKAY;
+        rlast_q  <= to_stdlogic(ar_len_q = X"00");
+        rvalid_q <= '1';
+        if (ar_len_q = X"00") then
+          ar_active_q <= '0';
+        else
+          ar_len_q <= std_logic_vector(unsigned(ar_len_q) - to_unsigned(1, 8));
+          if (ar_burst_q = AXI_BURST_TYPE_INCR) then
+            ar_addr_q <= std_logic_vector(unsigned(ar_addr_q) + to_unsigned(1, 3));
+          end if;
+        end if;
+      elsif (rvalid_q = '1' and rready = '1') then
+        rvalid_q <= '0';
+        rlast_q  <= '0';
+      end if;
+    end if;
+  end process;
+
   -- UART Registers
 
   -- register write and update logic
-  processing_0 : process (register_adr)
+  processing_0 : process (all)
   begin
     regs_n          <= regs_q;
     trigger_level_n <= trigger_level_q;
     fifo_tx_valid   <= '0';
+    fifo_tx_data    <= (others => '0');
     tx_fifo_clr_n   <= '0';             -- self clearing
     rx_fifo_clr_n   <= '0';             -- self clearing
     -- rx status
-    regs_n(LSR)(0)  <= fifo_rx_valid;   -- fifo is empty
-    -- parity error on receiving part has occured
-    regs_n(LSR)(2)  <= fifo_rx_data(8);  -- parity error is detected when element is retrieved
+    regs_n(LSR)(0)  <= fifo_rx_valid;   -- rx fifo has data
+    -- parity error on receiving part has occurred
+    regs_n(LSR)(2)  <= fifo_rx_valid and fifo_rx_data(8);  -- parity error is detected when element is retrieved
     -- tx status register
     regs_n(LSR)(5)  <= not reduce_or(tx_elements);  -- fifo is empty
     regs_n(LSR)(6)  <= tx_ready and not reduce_or(tx_elements);  -- shift register and fifo are empty
-    if (PSEL = '1' and PENABLE = '1' and PWRITE = '1') then
-      case ((register_adr)) is
+    if (axi_wr_en = '1') then
+      case (aw_addr_q) is
         when HTHR =>
           -- either THR or DLL
           -- Divisor Latch Access Bit (DLAB)
           if (regs_q(LCR)(7) = '1') then
-            regs_n(DLL+8) <= PWDATA(7 downto 0);
+            regs_n(DLL+8) <= wdata(7 downto 0);
           else
-            fifo_tx_data  <= PWDATA(7 downto 0);
+            fifo_tx_data  <= wdata(7 downto 0);
             fifo_tx_valid <= '1';
           end if;
         when HIER =>
           -- either IER or DLM
           -- Divisor Latch Access Bit (DLAB)
           if (regs_q(LCR)(7) = '1') then
-            regs_n(DLM+8) <= PWDATA(7 downto 0);
+            regs_n(DLM+8) <= wdata(7 downto 0);
           else
-            regs_n(IER) <= PWDATA(7 downto 0);
+            regs_n(IER) <= wdata(7 downto 0);
           end if;
         when HLCR =>
-          regs_n(LCR) <= PWDATA(7 downto 0);
+          regs_n(LCR) <= wdata(7 downto 0);
         when HFCR =>
           -- write only register, fifo control register
-          rx_fifo_clr_n   <= PWDATA(1);
-          tx_fifo_clr_n   <= PWDATA(2);
-          trigger_level_n <= PWDATA(7 downto 6);
+          rx_fifo_clr_n   <= wdata(1);
+          tx_fifo_clr_n   <= wdata(2);
+          trigger_level_n <= wdata(7 downto 6);
+        when HMCR =>
+          regs_n(MCR) <= wdata(7 downto 0);
+        when HSCR =>
+          regs_n(SCR) <= wdata(7 downto 0);
         when others =>
           null;
       end case;
@@ -405,53 +582,59 @@ begin
   end process;
 
   -- register read logic
-  processing_1 : process (register_adr)
+  processing_1 : process (all)
   begin
-    PRDATA        <= (others => '0');
-    apb_rx_ready  <= '0';
+    rd_data_comb  <= (others => '0');
     fifo_rx_ready <= '0';
     clr_int       <= (others => '0');
-    if (PSEL = '1' and PENABLE = '1' and PWRITE = '0') then
-      case ((register_adr)) is
+    if (axi_rd_en = '1') then
+      case (ar_addr_q) is
         when HRBR =>
           -- either RBR or DLL
           -- Divisor Latch Access Bit (DLAB)
           if (regs_q(LCR)(7) = '1') then
-            PRDATA <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(DLL+8));
+            rd_data_comb <= regs_q(DLL+8);
           else
             fifo_rx_ready <= '1';
-            PRDATA        <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & fifo_rx_data(7 downto 0));
+            rd_data_comb  <= fifo_rx_data(7 downto 0);
             clr_int       <= "1000";  -- clear Received Data Available interrupt
           end if;
         when HLSR =>
           -- Line Status Register
-          PRDATA  <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(LSR));
-          clr_int <= "1100";            -- clear parrity interrupt error
+          rd_data_comb <= regs_q(LSR);
+          clr_int      <= "1100";       -- clear parity interrupt error
         when HLCR =>
           -- Line Control Register
-          PRDATA <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(LCR));
+          rd_data_comb <= regs_q(LCR);
         when HIER =>
           -- either IER or DLM
           -- Divisor Latch Access Bit (DLAB)
           if (regs_q(LCR)(7) = '1') then
-            PRDATA <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(DLM+8));
+            rd_data_comb <= regs_q(DLM+8);
           else
-            PRDATA <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(IER));
+            rd_data_comb <= regs_q(IER);
           end if;
         when HIIR =>
           -- interrupt identification register read only
-          PRDATA  <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & "0110" & IIR_o);
-          clr_int <= "0100";  -- clear Transmitter Holding Register Empty
+          rd_data_comb <= ("1100" & IIR_o);
+          clr_int      <= "0100";  -- clear Transmitter Holding Register Empty
+        when HMCR =>
+          rd_data_comb <= regs_q(MCR);
+        when HMSR =>
+          rd_data_comb <= regs_q(MSR);
+        when HSCR =>
+          rd_data_comb <= regs_q(SCR);
         when others =>
           null;
       end case;
     end if;
   end process;
 
-  -- synchronouse part
-  processing_2 : process (CLK, RSTN)
+  -- synchronous part
+  processing_2 : process (aclk, aresetn)
   begin
-    if (RSTN = '0') then
+    if (aresetn = '0') then
+      regs_q(RBR)     <= X"00";
       regs_q(IER)     <= X"00";
       regs_q(IIR)     <= X"01";
       regs_q(LCR)     <= X"00";
@@ -464,17 +647,11 @@ begin
       trigger_level_q <= "00";
       tx_fifo_clr_q   <= '0';
       rx_fifo_clr_q   <= '0';
-    elsif (rising_edge(CLK)) then
+    elsif (rising_edge(aclk)) then
       regs_q          <= regs_n;
       trigger_level_q <= trigger_level_n;
       tx_fifo_clr_q   <= tx_fifo_clr_n;
       rx_fifo_clr_q   <= rx_fifo_clr_n;
     end if;
   end process;
-
-  register_adr <= (PADDR(2 downto 0));
-  -- APB logic: we are always ready to capture the data into our regs
-  -- not supporting transfare failure
-  PREADY       <= '1';
-  PSLVERR      <= '0';
 end rtl;

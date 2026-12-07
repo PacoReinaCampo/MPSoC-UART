@@ -1,0 +1,41 @@
+library
+├── bfm
+│   ├── ahb4
+│   │   ├── peripheral_model.vhd
+│   │   └── peripheral_testbench.vhd
+│   ├── apb4
+│   │   ├── peripheral_model.vhd
+│   │   └── peripheral_testbench.vhd
+│   ├── axi4
+│   │   ├── peripheral_model.vhd
+│   │   └── peripheral_testbench.vhd
+│   ├── bb
+│   │   ├── peripheral_model.vhd
+│   │   └── peripheral_testbench.vhd
+│   ├── tl
+│   │   ├── peripheral_model.vhd
+│   │   └── peripheral_testbench.vhd
+│   └── wb
+│       ├── peripheral_model.vhd
+│       └── peripheral_testbench.vhd
+└── peripheral
+    ├── ahb4
+    │   ├── peripheral_model.vhd
+    │   └── peripheral_testbench.vhd
+    ├── apb4
+    │   ├── peripheral_model.vhd
+    │   └── peripheral_testbench.vhd
+    ├── axi4
+    │   ├── peripheral_model.vhd
+    │   └── peripheral_testbench.vhd
+    ├── bb
+    │   ├── peripheral_model.vhd
+    │   └── peripheral_testbench.vhd
+    ├── tl
+    │   ├── peripheral_model.vhd
+    │   └── peripheral_testbench.vhd
+    └── wb
+        ├── peripheral_model.vhd
+        └── peripheral_testbench.vhd
+
+14 directories, 24 files

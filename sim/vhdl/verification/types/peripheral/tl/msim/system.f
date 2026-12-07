@@ -42,10 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/types/application/peripheral/tl/peripheral_types_design.vhd
-../../../../../../../verification/types/application/peripheral/tl/peripheral_types_design_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/tl/peripheral_tl_pkg.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_fifo.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_interrupt.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_rx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_tx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_tl.vhd
+../../../../../../../verification/types/application/peripheral/tl/peripheral_design.vhd
 
-../../../../../../../verification/types/library/peripheral/tl/peripheral_types_model.vhd
-../../../../../../../verification/types/library/peripheral/tl/peripheral_types_model_pkg.vhd
+../../../../../../../verification/types/library/peripheral/tl/peripheral_model.vhd
 
-../../../../../../../verification/types/library/peripheral/tl/peripheral_types_testbench.vhd
+../../../../../../../verification/types/library/peripheral/tl/peripheral_testbench.vhd

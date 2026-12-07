@@ -1,0 +1,9 @@
++incdir+../../../../../../../validation/tasks/library/peripheral/axi4
+../../../../../../../rtl/verilog/code/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
+../../../../../../../rtl/verilog/code/peripheral/axi4/peripheral_uart_fifo.sv
+../../../../../../../rtl/verilog/code/peripheral/axi4/peripheral_uart_interrupt.sv
+../../../../../../../rtl/verilog/code/peripheral/axi4/peripheral_uart_rx.sv
+../../../../../../../rtl/verilog/code/peripheral/axi4/peripheral_uart_tx.sv
+../../../../../../../rtl/verilog/code/peripheral/axi4/peripheral_uart_axi4.sv
+../../../../../../../validation/tasks/application/peripheral/axi4/peripheral_design.sv
+../../../../../../../validation/tasks/library/peripheral/axi4/peripheral_testbench.sv

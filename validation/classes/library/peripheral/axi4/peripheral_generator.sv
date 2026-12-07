@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              Classes PERIPHERAL UART Generator Class                       //
+//              UART Register Configuration & Readback Stimulus               //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -39,24 +41,45 @@
 
 class peripheral_generator;
   int count;
+  mailbox #(peripheral_transaction) generator_to_driver;
 
-  mailbox generator_to_driver;
-
-  // Transaction method instantiation
-  peripheral_transaction transaction;
-
-  // Constructor
-  function new(mailbox generator_to_driver);
+  function new(mailbox #(peripheral_transaction) generator_to_driver);
     this.generator_to_driver = generator_to_driver;
   endfunction
 
-  task run;
-    repeat (count) begin
-      // Create transaction method
-      transaction = new();
+  task push_wr_rd(input logic [31:0] a, input logic [31:0] d);
+    peripheral_transaction wr_tr, rd_tr;
+    wr_tr          = new();
+    wr_tr.addr     = a;
+    wr_tr.wdata    = d;
+    wr_tr.strb     = 4'b1111;
+    wr_tr.is_write = 1'b1;
+    generator_to_driver.put(wr_tr);
 
-      void'(transaction.randomize());
-      generator_to_driver.put(transaction);
-    end
+    rd_tr          = new();
+    rd_tr.addr     = a;
+    rd_tr.wdata    = '0;
+    rd_tr.strb     = 4'b1111;
+    rd_tr.is_write = 1'b0;
+    generator_to_driver.put(rd_tr);
+  endtask
+
+  task run();
+    // 1. Set DLAB=1, 8N1 (LCR = 0x83) & readback
+    push_wr_rd(32'h0000_000C, 32'h0000_0083);
+    // 2. Write DLL = 0x02 & readback
+    push_wr_rd(32'h0000_0000, 32'h0000_0002);
+    // 3. Write DLM = 0x00 & readback
+    push_wr_rd(32'h0000_0004, 32'h0000_0000);
+    // 4. Clear DLAB=0, 8N1 (LCR = 0x03) & readback
+    push_wr_rd(32'h0000_000C, 32'h0000_0003);
+    // 5. Write IER = 0x05 & readback
+    push_wr_rd(32'h0000_0004, 32'h0000_0005);
+    // 6. Write SCR = 0x5A & readback
+    push_wr_rd(32'h0000_001C, 32'h0000_005A);
+    // 7. Write SCR = 0xA5 & readback
+    push_wr_rd(32'h0000_001C, 32'h0000_00A5);
+    // 8. Disable interrupts IER = 0x00 & readback
+    push_wr_rd(32'h0000_0004, 32'h0000_0000);
   endtask
 endclass

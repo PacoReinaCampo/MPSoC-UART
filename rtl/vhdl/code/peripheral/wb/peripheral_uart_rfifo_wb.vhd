@@ -193,12 +193,13 @@ begin
         fifo(14) <= (others => '0');
         fifo(15) <= (others => '0');
       else
+        state := push & pop;
         case (state) is
           when "10" =>
             -- overrun condition
             if (unsigned(count_o) < to_unsigned(FIFO_DEPTH, FIFO_COUNTER_W)) then
               top     <= top_plus_1;
-              count_o <= std_logic_vector(unsigned(count_o)+"00000");
+              count_o <= std_logic_vector(unsigned(count_o)+to_unsigned(1, FIFO_COUNTER_W));
 
               fifo(to_integer(unsigned(top))) <= data_in(2 downto 0);
             end if;
@@ -206,11 +207,11 @@ begin
             if (unsigned(count_o) > to_unsigned(0, FIFO_COUNTER_W)) then
               fifo(to_integer(unsigned(bottom))) <= (others => '0');
 
-              bottom  <= std_logic_vector(unsigned(bottom)+"0000");
-              count_o <= std_logic_vector(unsigned(count_o)-"00000");
+              bottom  <= std_logic_vector(unsigned(bottom)+to_unsigned(1, FIFO_POINTER_W));
+              count_o <= std_logic_vector(unsigned(count_o)-to_unsigned(1, FIFO_COUNTER_W));
             end if;
           when "11" =>
-            bottom <= std_logic_vector(unsigned(bottom)+"0000");
+            bottom <= std_logic_vector(unsigned(bottom)+to_unsigned(1, FIFO_POINTER_W));
             top    <= top_plus_1;
 
             fifo(to_integer(unsigned(top))) <= data_in(2 downto 0);
@@ -219,7 +220,6 @@ begin
         end case;
       end if;
     end if;
-    state := push & pop;
   end process;
 
   count <= count_o;

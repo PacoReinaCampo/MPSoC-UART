@@ -11,7 +11,7 @@
 --                                                                            --
 --              Peripheral-UART for MPSoC                                     --
 --              Universal Asynchronous Receiver-Transmitter for MPSoC         --
---              AMBA4 APB-Lite Bus Interface                                  --
+--              AMBA4 APB4 Bus Interface                                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -45,7 +45,7 @@ use ieee.numeric_std.all;
 use ieee.math_real.all;
 
 use work.vhdl_pkg.all;
-use work.peripheral_ahb4_pkg.all;
+use work.peripheral_apb4_pkg.all;
 
 entity peripheral_uart_fifo is
   generic (
@@ -82,14 +82,16 @@ architecture rtl of peripheral_uart_fifo is
   signal elements    : std_logic_vector(LOG_BUFFER_DEPTH downto 0);  -- number of elements in the buffer
   signal buffered    : std_logic_matrix(BUFFER_DEPTH-1 downto 0)(DATA_WIDTH-1 downto 0);
 
-  signal full : std_logic;
+  signal full     : std_logic;
+  signal valid_s  : std_logic;
 
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  full       <= to_stdlogic(elements = std_logic_vector(to_unsigned(BUFFER_DEPTH, LOG_BUFFER_DEPTH)));
+  full       <= to_stdlogic(unsigned(elements) = to_unsigned(BUFFER_DEPTH, LOG_BUFFER_DEPTH+1));
+  valid_s    <= to_stdlogic(unsigned(elements) /= to_unsigned(0, LOG_BUFFER_DEPTH+1));
   elements_o <= elements;
 
   processing_0 : process (clk_i, rstn_i)
@@ -103,11 +105,11 @@ begin
       -- Are we filling up?
       -- ------------------
       -- One out, none in
-      elsif (ready_i = '1' and (elements /= "0000") and (valid_i = '0' or full = '1')) then
-        elements <= std_logic_vector(unsigned(elements)-to_unsigned(1, LOG_BUFFER_DEPTH));
+      elsif (ready_i = '1' and valid_s = '1' and (valid_i = '0' or full = '1')) then
+        elements <= std_logic_vector(unsigned(elements)-to_unsigned(1, LOG_BUFFER_DEPTH+1));
       -- None out, one in
-      elsif (((elements /= "0000") or ready_i = '0') and valid_i = '1' and full = '0') then
-        elements <= std_logic_vector(unsigned(elements)+to_unsigned(1, LOG_BUFFER_DEPTH));
+      elsif ((valid_s = '0' or ready_i = '0') and valid_i = '1' and full = '0') then
+        elements <= std_logic_vector(unsigned(elements)+to_unsigned(1, LOG_BUFFER_DEPTH+1));
       end if;
     end if;
   end process;
@@ -136,15 +138,17 @@ begin
       if (clr_i = '1') then
         pointer_out <= (others => '0');
         pointer_in  <= (others => '0');
-      -- ------------------------------------
-      -- Check what to do with the input side
-      -- ------------------------------------
-      -- We have some input, increase by 1 the input pointer
-      elsif (valid_i = '1' and full = '0') then
-        if (unsigned(pointer_in) = to_unsigned(BUFFER_DEPTH-1, LOG_BUFFER_DEPTH)) then
-          pointer_in <= (others => '0');
-        else
-          pointer_in <= std_logic_vector(unsigned(pointer_in)+to_unsigned(1, LOG_BUFFER_DEPTH));
+      else
+        -- ------------------------------------
+        -- Check what to do with the input side
+        -- ------------------------------------
+        -- We have some input, increase by 1 the input pointer
+        if (valid_i = '1' and full = '0') then
+          if (unsigned(pointer_in) = to_unsigned(BUFFER_DEPTH-1, LOG_BUFFER_DEPTH)) then
+            pointer_in <= (others => '0');
+          else
+            pointer_in <= std_logic_vector(unsigned(pointer_in)+to_unsigned(1, LOG_BUFFER_DEPTH));
+          end if;
         end if;
         -- Else we don't have any input, the input pointer stays the same
 
@@ -152,21 +156,21 @@ begin
         -- Check what to do with the output side
         -- -------------------------------------
         -- We had pushed one flit out, we can try to go for the next one
-        if (ready_i = '1' and (elements /= "0000")) then
+        if (ready_i = '1' and valid_s = '1') then
           if (unsigned(pointer_out) = to_unsigned(BUFFER_DEPTH-1, LOG_BUFFER_DEPTH)) then
             pointer_out <= (others => '0');
           else
-            pointer_out <= std_logic_vector(unsigned(pointer_in)+to_unsigned(1, LOG_BUFFER_DEPTH));
+            pointer_out <= std_logic_vector(unsigned(pointer_out)+to_unsigned(1, LOG_BUFFER_DEPTH));
           end if;
         end if;
-      -- Else stay on the same output location
+        -- Else stay on the same output location
       end if;
     end if;
   end process;
 
   -- Update output ports
   data_o  <= buffered(to_integer(unsigned(pointer_out)));
-  valid_o <= to_stdlogic(elements /= "0000");
+  valid_o <= valid_s;
 
   ready_o <= not full;
 end rtl;

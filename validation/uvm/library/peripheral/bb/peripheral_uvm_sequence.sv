@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              UVM PERIPHERAL UART Sequence Class                            //
+//              UART Register Configuration & Readback Sequence               //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,20 +40,40 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item req;
-
-  // Utility declaration
   `uvm_object_utils(peripheral_uvm_sequence)
+  int count = 8;
 
-  // Constructor
-  function new(string name = "sequence");
+  function new(string name = "peripheral_uvm_sequence");
     super.new(name);
   endfunction
 
-  // Sequence body
+  task send_wr_rd(input logic [13:0] a, input logic [15:0] d, input logic [1:0] s);
+    peripheral_uvm_sequence_item wr_item, rd_item;
+    wr_item = peripheral_uvm_sequence_item::type_id::create("wr_item");
+    start_item(wr_item);
+    wr_item.addr     = a;
+    wr_item.wdata    = d;
+    wr_item.strb     = s;
+    wr_item.is_write = 1'b1;
+    finish_item(wr_item);
+
+    rd_item = peripheral_uvm_sequence_item::type_id::create("rd_item");
+    start_item(rd_item);
+    rd_item.addr     = a;
+    rd_item.wdata    = '0;
+    rd_item.strb     = 2'b00;
+    rd_item.is_write = 1'b0;
+    finish_item(rd_item);
+  endtask
+
   task body();
-    `uvm_info(get_type_name(), "Base Sequence: Inside Body", UVM_LOW);
-    `uvm_do(req);
+    send_wr_rd(14'h0041, 16'h0002, 2'b11);
+    send_wr_rd(14'h0041, 16'h005A, 2'b01);
+    send_wr_rd(14'h0041, 16'hA500, 2'b10);
+    send_wr_rd(14'h0041, 16'h0002, 2'b11);
+    send_wr_rd(14'h0040, 16'h0001, 2'b01);
+    send_wr_rd(14'h0040, 16'h0053, 2'b01);
+    send_wr_rd(14'h0040, 16'h0001, 2'b01);
+    send_wr_rd(14'h0042, 16'h00A5, 2'b01);
   endtask
 endclass

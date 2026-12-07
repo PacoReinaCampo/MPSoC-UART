@@ -1,0 +1,14 @@
++incdir+../../../../../../../verification/tasks/library/peripheral/wb
++incdir+../../../../../../../rtl/verilog/code/pkg/core
+../../../../../../../rtl/verilog/code/pkg/peripheral/wb/peripheral_wb_pkg.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_raminfr_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_sync_flops_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_rfifo_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_tfifo_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_receiver_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_transmitter_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_regs_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_bridge_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_wb.sv
+../../../../../../../verification/tasks/application/peripheral/wb/peripheral_design.sv
+../../../../../../../verification/tasks/library/peripheral/wb/peripheral_testbench.sv

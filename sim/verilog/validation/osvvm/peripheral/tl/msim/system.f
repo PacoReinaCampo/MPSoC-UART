@@ -42,10 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/osvvm/application/peripheral/tl/peripheral_osvvm_design.vhd
-../../../../../../../validation/osvvm/application/peripheral/tl/peripheral_osvvm_design_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/tl/peripheral_tl_pkg.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_fifo.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_interrupt.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_rx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_tx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_tl.vhd
+../../../../../../../validation/osvvm/application/peripheral/tl/peripheral_design.vhd
 
-../../../../../../../validation/osvvm/library/peripheral/tl/peripheral_osvvm_model.vhd
-../../../../../../../validation/osvvm/library/peripheral/tl/peripheral_osvvm_model_pkg.vhd
+../../../../../../../validation/osvvm/library/peripheral/tl/peripheral_model.vhd
 
-../../../../../../../validation/osvvm/library/peripheral/tl/peripheral_osvvm_testbench.vhd
+../../../../../../../validation/osvvm/library/peripheral/tl/peripheral_testbench.vhd

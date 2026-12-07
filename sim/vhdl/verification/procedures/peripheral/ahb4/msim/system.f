@@ -44,12 +44,13 @@
 
 ../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
 ../../../../../../../rtl/vhdl/code/pkg/peripheral/ahb4/peripheral_ahb4_pkg.vhd
-
-../../../../../../../rtl/vhdl/code/peripheral/ahb4/peripheral_apb2ahb.vhd
-../../../../../../../rtl/vhdl/code/peripheral/ahb4/peripheral_uart_apb4.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/ahb4/peripheral_uart_fifo.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/ahb4/peripheral_uart_interrupt.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/ahb4/peripheral_uart_rx.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/ahb4/peripheral_uart_tx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/ahb4/peripheral_uart_ahb4.vhd
+../../../../../../../verification/procedures/application/peripheral/ahb4/peripheral_design.vhd
 
-../../../../../../../verification/procedures/library/peripheral/ahb4/peripheral_uart_testbench.vhd
+../../../../../../../verification/procedures/library/peripheral/ahb4/peripheral_model.vhd
+
+../../../../../../../verification/procedures/library/peripheral/ahb4/peripheral_testbench.vhd

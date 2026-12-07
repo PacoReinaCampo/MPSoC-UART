@@ -48,8 +48,8 @@ build:
 	xvhdl -prj system.prj
 
 simulate:
-	xelab peripheral_uart_testbench
-	xsim -R peripheral_uart_testbench
+	xelab peripheral_types_testbench
+	xsim -R peripheral_types_testbench
 
 clean:
 	rm -rf *.dir *.jou *.log *.pb *.vcd .Xil

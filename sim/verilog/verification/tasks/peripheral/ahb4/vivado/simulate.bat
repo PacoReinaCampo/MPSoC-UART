@@ -46,6 +46,6 @@
 call ../../../../../../../settings64_vivado.bat
 
 xvlog -i ../../../../../../../rtl/verilog/code/pkg/peripheral/ahb4 -prj system.prj
-xelab peripheral_uart_testbench
-xsim -R peripheral_uart_testbench
+xelab peripheral_testbench
+xsim -R peripheral_testbench
 pause

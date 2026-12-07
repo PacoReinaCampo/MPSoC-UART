@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              Classes PERIPHERAL UART Generator Class                       //
+//              UART Register Configuration & Readback Stimulus               //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -39,24 +41,45 @@
 
 class peripheral_generator;
   int count;
+  mailbox #(peripheral_transaction) generator_to_driver;
 
-  mailbox generator_to_driver;
-
-  // Transaction method instantiation
-  peripheral_transaction transaction;
-
-  // Constructor
-  function new(mailbox generator_to_driver);
+  function new(mailbox #(peripheral_transaction) generator_to_driver);
     this.generator_to_driver = generator_to_driver;
   endfunction
 
-  task run;
-    repeat (count) begin
-      // Create transaction method
-      transaction = new();
+  task push_wr_rd(input logic [13:0] a, input logic [15:0] d, input logic [1:0] s);
+    peripheral_transaction wr_tr, rd_tr;
+    wr_tr          = new();
+    wr_tr.addr     = a;
+    wr_tr.wdata    = d;
+    wr_tr.strb     = s;
+    wr_tr.is_write = 1'b1;
+    generator_to_driver.put(wr_tr);
 
-      void'(transaction.randomize());
-      generator_to_driver.put(transaction);
-    end
+    rd_tr          = new();
+    rd_tr.addr     = a;
+    rd_tr.wdata    = '0;
+    rd_tr.strb     = 2'b00;
+    rd_tr.is_write = 1'b0;
+    generator_to_driver.put(rd_tr);
+  endtask
+
+  task run();
+    // 1. Write BAUD = 0x0002 (16-bit) & readback
+    push_wr_rd(14'h0041, 16'h0002, 2'b11);
+    // 2. Write BAUD_LO = 0x5A & readback
+    push_wr_rd(14'h0041, 16'h005A, 2'b01);
+    // 3. Write BAUD_HI = 0xA5 & readback
+    push_wr_rd(14'h0041, 16'hA500, 2'b10);
+    // 4. Restore BAUD = 0x0002 & readback
+    push_wr_rd(14'h0041, 16'h0002, 2'b11);
+    // 5. Write CTRL = 0x0001 (EN=1) & readback
+    push_wr_rd(14'h0040, 16'h0001, 2'b01);
+    // 6. Write CTRL = 0x0053 & readback
+    push_wr_rd(14'h0040, 16'h0053, 2'b01);
+    // 7. Write CTRL = 0x0001 & readback
+    push_wr_rd(14'h0040, 16'h0001, 2'b01);
+    // 8. Write DATA_TX = 0x00A5 & readback
+    push_wr_rd(14'h0042, 16'h00A5, 2'b01);
   endtask
 endclass

@@ -43,7 +43,14 @@
 ###################################################################################
 
 ../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/tl/peripheral_tl_pkg.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_fifo.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_interrupt.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_rx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_tx.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_tl.vhd
+../../../../../../../verification/procedures/application/peripheral/tl/peripheral_design.vhd
 
-../../../../../../../rtl/vhdl/code/peripheral/tl/main/peripheral_uart_tl.vhd
+../../../../../../../verification/procedures/library/peripheral/tl/peripheral_model.vhd
 
-../../../../../../../verification/procedures/library/peripheral/tl/peripheral_uart_testbench.vhd
+../../../../../../../verification/procedures/library/peripheral/tl/peripheral_testbench.vhd

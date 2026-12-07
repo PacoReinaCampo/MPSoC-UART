@@ -1,0 +1,41 @@
+library
+├── bfm
+│   ├── ahb4
+│   │   ├── peripheral_model.sv
+│   │   └── peripheral_testbench.sv
+│   ├── apb4
+│   │   ├── peripheral_model.sv
+│   │   └── peripheral_testbench.sv
+│   ├── axi4
+│   │   ├── peripheral_model.sv
+│   │   └── peripheral_testbench.sv
+│   ├── bb
+│   │   ├── peripheral_model.sv
+│   │   └── peripheral_testbench.sv
+│   ├── tl
+│   │   ├── peripheral_model.sv
+│   │   └── peripheral_testbench.sv
+│   └── wb
+│       ├── peripheral_model.sv
+│       └── peripheral_testbench.sv
+└── peripheral
+    ├── ahb4
+    │   ├── peripheral_model.sv
+    │   └── peripheral_testbench.sv
+    ├── apb4
+    │   ├── peripheral_model.sv
+    │   └── peripheral_testbench.sv
+    ├── axi4
+    │   ├── peripheral_model.sv
+    │   └── peripheral_testbench.sv
+    ├── bb
+    │   ├── peripheral_model.sv
+    │   └── peripheral_testbench.sv
+    ├── tl
+    │   ├── peripheral_model.sv
+    │   └── peripheral_testbench.sv
+    └── wb
+        ├── peripheral_model.sv
+        └── peripheral_testbench.sv
+
+14 directories, 24 files

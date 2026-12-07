@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              UVM PERIPHERAL UART Scoreboard Class                          //
+//              UART Register Reference Checker                               //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,48 +40,60 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_scoreboard extends uvm_scoreboard;
-  uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) item_collect_export;
-
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item item_q [$];
-
-  // Utility declaration
   `uvm_component_utils(peripheral_uvm_scoreboard)
+  uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) item_collect_export;
+  logic [ 7:0] reg_ctrl;
+  logic [15:0] reg_baud;
+  logic [ 7:0] reg_data_tx;
+  int compare_cnt;
+  int errors;
+  int expected_cnt;
 
-  // Constructor
   function new(string name = "scoreboard", uvm_component parent = null);
     super.new(name, parent);
     item_collect_export = new("item_collect_export", this);
+    compare_cnt  = 0;
+    errors       = 0;
+    expected_cnt = 16;
+    reg_ctrl     = 8'h00;
+    reg_baud     = 16'h0000;
+    reg_data_tx  = 8'h00;
   endfunction
 
-  // Build phase
-  function void build_phase(uvm_phase phase);
-    super.build_phase(phase);
-  endfunction
-
-  function void write(peripheral_uvm_sequence_item req);
-    item_q.push_back(req);
-  endfunction
-
-  // Run phase
-  task run_phase(uvm_phase phase);
-    // Sequence Item method instantiation
-    peripheral_uvm_sequence_item scoreboard_item;
-
-    forever begin
-      wait (item_q.size > 0);
-
-      if (item_q.size > 0) begin
-        scoreboard_item = item_q.pop_front();
-        $display("----------------------------------------------------------------------------------------------------------");
-        if (scoreboard_item.rdata !== scoreboard_item.wrdata) begin
-          `uvm_error(get_name, $sformatf("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", scoreboard_item.rdata, scoreboard_item.wrdata));
-        end else begin
-          `uvm_info(get_type_name, $sformatf("Matched: Read = 0x%04x; Expected = 0x%04x", scoreboard_item.rdata, scoreboard_item.wrdata), UVM_LOW);
-        end
-        $display("----------------------------------------------------------------------------------------------------------");
+  function void write(peripheral_uvm_sequence_item tr);
+    if (tr.is_write) begin
+      if (tr.addr == 14'h0040 && tr.strb[0]) reg_ctrl = tr.wdata[7:0] & 8'h73;
+      if (tr.addr == 14'h0041) begin
+        if (tr.strb[0]) reg_baud[ 7:0] = tr.wdata[ 7:0];
+        if (tr.strb[1]) reg_baud[15:8] = tr.wdata[15:8];
+      end
+      if (tr.addr == 14'h0042 && tr.strb[0]) reg_data_tx = tr.wdata[7:0];
+    end else begin
+      if (tr.addr == 14'h0040 && tr.rdata[7:0] !== reg_ctrl) begin
+        errors++;
+        `uvm_error("SCOREBOARD", $sformatf("BB UART CTRL mismatch: got %h exp %h", tr.rdata[7:0], reg_ctrl))
+      end
+      if (tr.addr == 14'h0041 && tr.rdata !== reg_baud) begin
+        errors++;
+        `uvm_error("SCOREBOARD", $sformatf("BB UART BAUD mismatch: got %h exp %h", tr.rdata, reg_baud))
+      end
+      if (tr.addr == 14'h0042 && tr.rdata[7:0] !== reg_data_tx) begin
+        errors++;
+        `uvm_error("SCOREBOARD", $sformatf("BB UART DATA_TX mismatch: got %h exp %h", tr.rdata[7:0], reg_data_tx))
       end
     end
-  endtask
+    compare_cnt++;
+  endfunction
 
+  function void check_phase(uvm_phase phase);
+    super.check_phase(phase);
+    if (errors != 0 || compare_cnt != expected_cnt)
+      `uvm_fatal(get_type_name(), $sformatf("UVM BB UART check failed: compared=%0d expected=%0d errors=%0d",
+                                            compare_cnt, expected_cnt, errors))
+  endfunction
+
+  function void report_phase(uvm_phase phase);
+    super.report_phase(phase);
+    $display("Peripheral uvm BB UART PASS (%0d transactions)", compare_cnt);
+  endfunction
 endclass

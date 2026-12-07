@@ -47,6 +47,10 @@ use ieee.numeric_std.all;
 use work.vhdl_pkg.all;
 
 entity peripheral_uart_bb is
+  generic (
+    BASE_ADDR : std_logic_vector(14 downto 0) := "000000010000000";
+    DEC_WD    : integer                       := 3
+    );
   port (
     uart_txd : out std_logic;
     uart_rxd : in  std_logic;
@@ -66,21 +70,12 @@ end peripheral_uart_bb;
 
 architecture rtl of peripheral_uart_bb is
 
-  component peripheral_sync_cell
-    port (
-      data_out : out std_logic;
-      clk      : in  std_logic;
-      data_in  : in  std_logic;
-      rst      : in  std_logic
-      );
-  end component;
-
   -- 0.  PARAMETER_DECLARATION
   -- 0.1.        Register base address (must be aligned to decoder bit width)
-  constant BASE_ADDR_U : std_logic_vector (14 downto 0) := "000000010000000";
+  constant BASE_ADDR_U : std_logic_vector (14 downto 0) := BASE_ADDR;
 
   -- 0.2.        Decoder bit width (defines how many bits are considered for address decoding)
-  constant DEC_WD_U : integer := 3;
+  constant DEC_WD_U : integer := DEC_WD;
 
   -- 0.3.        Register addresses offset
   constant CTRLB    : std_logic_vector (DEC_WD_U - 1 downto 0) := std_logic_vector(to_unsigned(0, DEC_WD_U));
@@ -273,8 +268,8 @@ begin
                                                                   std_logic_vector(unsigned(DATA_RXB) srl 1))));
 
     -- 1.4.      Read/Write probes
-    reg_hi_write_u <= per_we(0) and reg_sel_u;
-    reg_lo_write_u <= per_we(1) and reg_sel_u;
+    reg_lo_write_u <= per_we(0) and reg_sel_u;
+    reg_hi_write_u <= per_we(1) and reg_sel_u;
     reg_read_u     <= not reduce_or(per_we) and reg_sel_u;
 
     -- 1.5.      Read/Write vectors
@@ -385,7 +380,7 @@ begin
     end process R1_1c;
 
     -- 2.4.      BAUD_HI Register
-    baud_hi_wr  <= reg_hi_wr_u(BAUD_LOC) when BAUD_HIB(0) = '1' else reg_hi_wr_u(BAUD_HIC);
+    baud_hi_wr  <= reg_hi_wr_u(BAUD_HIC) when BAUD_HIB(0) = '1' else reg_lo_wr_u(BAUD_HIC);
     baud_hi_nxt <= per_din(15 downto 8)  when BAUD_HIB(0) = '1' else per_din(7 downto 0);
 
     R2_1c : process (mclk, puc_rst)
@@ -495,7 +490,7 @@ begin
                                     unsigned(zero_buf_u_0) +
                                     unsigned(zero_buf_u_1));
 
-    rxd_maj_nxt_u <= to_stdlogic(rxd_maj_cnt >= "10");
+    rxd_maj_nxt_u <= to_stdlogic(unsigned(rxd_maj_cnt) >= to_unsigned(2, 2));
 
     R_1_e : process (mclk, puc_rst)
     begin

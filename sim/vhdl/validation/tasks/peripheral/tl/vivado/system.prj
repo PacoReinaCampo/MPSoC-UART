@@ -1,0 +1,8 @@
+sv work ../../../../../../../rtl/verilog/code/pkg/peripheral/tl/peripheral_tl_pkg.sv
+sv work ../../../../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_fifo.sv
+sv work ../../../../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_interrupt.sv
+sv work ../../../../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_rx.sv
+sv work ../../../../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_tx.sv
+sv work ../../../../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_tl.sv
+sv work ../../../../../../../validation/tasks/application/peripheral/tl/peripheral_design.sv
+sv work ../../../../../../../validation/tasks/library/peripheral/tl/peripheral_testbench.sv

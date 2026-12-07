@@ -106,7 +106,7 @@ begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  top_plus_1 <= std_logic_vector(unsigned(top)+"0001");
+  top_plus_1 <= std_logic_vector(unsigned(top)+to_unsigned(1, FIFO_POINTER_W));
 
   tfifo : peripheral_raminfr_wb
     generic map (
@@ -136,27 +136,27 @@ begin
         bottom  <= (others => '0');
         count_o <= (others => '0');
       else
+        state := push & pop;
         case (state) is
           when "10" =>
             -- overrun condition
             if (unsigned(count_o) < to_unsigned(FIFO_DEPTH, FIFO_COUNTER_W)) then
               top     <= top_plus_1;
-              count_o <= std_logic_vector(unsigned(count_o)+"00001");
+              count_o <= std_logic_vector(unsigned(count_o)+to_unsigned(1, FIFO_COUNTER_W));
             end if;
           when "01" =>
             if (unsigned(count_o) > to_unsigned(0, FIFO_COUNTER_W)) then
-              bottom  <= std_logic_vector(unsigned(bottom)+"0001");
-              count_o <= std_logic_vector(unsigned(count_o)-"00001");
+              bottom  <= std_logic_vector(unsigned(bottom)+to_unsigned(1, FIFO_POINTER_W));
+              count_o <= std_logic_vector(unsigned(count_o)-to_unsigned(1, FIFO_COUNTER_W));
             end if;
           when "11" =>
-            bottom <= std_logic_vector(unsigned(bottom)+"0001");
+            bottom <= std_logic_vector(unsigned(bottom)+to_unsigned(1, FIFO_POINTER_W));
             top    <= top_plus_1;
           when others =>
             null;
         end case;
       end if;
     end if;
-    state := push & pop;
   end process;
 
   processing_1 : process (clk, wb_rst_i)  -- synchronous FIFO
@@ -166,7 +166,7 @@ begin
     elsif (rising_edge(clk)) then
       if (fifo_reset = '1' or reset_status = '1') then
         overrun <= '0';
-      elsif (push = '1' and (unsigned(count_o) < to_unsigned(FIFO_DEPTH, FIFO_COUNTER_W))) then
+      elsif (push = '1' and (unsigned(count_o) = to_unsigned(FIFO_DEPTH, FIFO_COUNTER_W))) then
         overrun <= '1';
       end if;
     end if;

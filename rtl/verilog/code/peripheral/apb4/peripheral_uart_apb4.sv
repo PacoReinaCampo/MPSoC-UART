@@ -11,7 +11,7 @@
 //                                                                            //
 //              Peripheral-UART for MPSoC                                     //
 //              Universal Asynchronous Receiver-Transmitter for MPSoC         //
-//              AMBA4 APB-Lite Bus Interface                                  //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -75,7 +75,8 @@ module peripheral_uart_apb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   logic [2:0] register_adr;
-  logic [9:0][7:0] regs_q, regs_n;
+  logic [7:0] regs_q          [0:9];
+  logic [7:0] regs_n          [0:9];
   logic [1:0] trigger_level_n, trigger_level_q;
 
   // receive buffer register, read only
@@ -88,7 +89,6 @@ module peripheral_uart_apb4 #(
   logic       tx_ready;
 
   // rx flow control
-  logic       apb_rx_ready;
   logic       rx_valid;
 
   logic tx_fifo_clr_n, tx_fifo_clr_q;
@@ -107,6 +107,8 @@ module peripheral_uart_apb4 #(
   logic [$clog2(TX_FIFO_DEPTH):0] tx_elements;
   logic [$clog2(RX_FIFO_DEPTH):0] rx_elements;
 
+  integer                         i;
+
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
@@ -122,7 +124,7 @@ module peripheral_uart_apb4 #(
     .cfg_bits_i     (regs_q[LCR][1:0]),
     .busy_o         (),
     .err_o          (parity_error),
-    .err_clr_i      (1'b1),
+    .err_clr_i      (rx_valid & rx_ready),
     .rx_data_o      (rx_data),
     .rx_valid_o     (rx_valid),
     .rx_ready_i     (rx_ready)
@@ -193,7 +195,7 @@ module peripheral_uart_apb4 #(
     .rstn_i(RSTN),
 
     .IER_i(regs_q[IER][2:0]),  // interrupt enable register
-    .RDA_i(regs_n[LSR][5]),    // receiver data available
+    .RDA_i(regs_n[LSR][0]),    // receiver data available
     .CTI_i(1'b0),              // character timeout indication
 
     .error_i        (regs_n[LSR][2]),
@@ -211,15 +213,18 @@ module peripheral_uart_apb4 #(
 
   // register write and update logic
   always @(*) begin
-    regs_n          = regs_q;
+    for (i = 0; i < 10; i = i + 1) begin
+      regs_n[i] = regs_q[i];
+    end
     trigger_level_n = trigger_level_q;
     fifo_tx_valid   = 1'b0;
+    fifo_tx_data    = 8'h00;
     tx_fifo_clr_n   = 1'b0;  // self clearing
     rx_fifo_clr_n   = 1'b0;  // self clearing
     // rx status
-    regs_n[LSR][0]  = fifo_rx_valid;  // fifo is empty
-    // parity error on receiving part has occured
-    regs_n[LSR][2]  = fifo_rx_data[8];  // parity error is detected when element is retrieved
+    regs_n[LSR][0]  = fifo_rx_valid;  // rx fifo has data
+    // parity error on receiving part has occurred
+    regs_n[LSR][2]  = fifo_rx_valid & fifo_rx_data[8];  // parity error is detected when element is retrieved
     // tx status register
     regs_n[LSR][5]  = ~(|tx_elements);  // fifo is empty
     regs_n[LSR][6]  = tx_ready & ~(|tx_elements);  // shift register and fifo are empty
@@ -248,6 +253,12 @@ module peripheral_uart_apb4 #(
           tx_fifo_clr_n   = PWDATA[2];
           trigger_level_n = PWDATA[7:6];
         end
+        MCR: begin
+          regs_n[MCR] = PWDATA[7:0];
+        end
+        SCR: begin
+          regs_n[SCR] = PWDATA[7:0];
+        end
         default: begin
         end
       endcase
@@ -256,38 +267,46 @@ module peripheral_uart_apb4 #(
 
   // register read logic
   always @(*) begin
-    PRDATA        = 'b0;
-    apb_rx_ready  = 1'b0;
+    PRDATA        = {APB_DATA_WIDTH{1'b0}};
     fifo_rx_ready = 1'b0;
     clr_int       = 4'b0;
     if (PSEL && PENABLE && !PWRITE) begin
       case (register_adr)
         RBR: begin  // either RBR or DLL
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            PRDATA = {24'b0, regs_q[DLL+'d8]};
+            PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[DLL+'d8]};
           end else begin
             fifo_rx_ready = 1'b1;
-            PRDATA        = {24'b0, fifo_rx_data[7:0]};
+            PRDATA        = {{(APB_DATA_WIDTH - 8) {1'b0}}, fifo_rx_data[7:0]};
             clr_int       = 4'b1000;  // clear Received Data Available interrupt
           end
         end
         LSR: begin  // Line Status Register
-          PRDATA  = {24'b0, regs_q[LSR]};
-          clr_int = 4'b1100;  // clear parrity interrupt error
+          PRDATA  = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[LSR]};
+          clr_int = 4'b1100;  // clear parity interrupt error
         end
         LCR: begin  // Line Control Register
-          PRDATA = {24'b0, regs_q[LCR]};
+          PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[LCR]};
         end
         IER: begin  // either IER or DLM
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            PRDATA = {24'b0, regs_q[DLM+'d8]};
+            PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[DLM+'d8]};
           end else begin
-            PRDATA = {24'b0, regs_q[IER]};
+            PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[IER]};
           end
         end
         IIR: begin  // interrupt identification register read only
-          PRDATA  = {24'b0, 1'b1, 1'b1, 2'b0, IIR_o};
+          PRDATA  = {{(APB_DATA_WIDTH - 8) {1'b0}}, 1'b1, 1'b1, 2'b0, IIR_o};
           clr_int = 4'b0100;  // clear Transmitter Holding Register Empty
+        end
+        MCR: begin
+          PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[MCR]};
+        end
+        MSR: begin
+          PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[MSR]};
+        end
+        SCR: begin
+          PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[SCR]};
         end
         default: begin
         end
@@ -295,23 +314,26 @@ module peripheral_uart_apb4 #(
     end
   end
 
-  // synchronouse part
+  // synchronous part
   always @(posedge CLK, negedge RSTN) begin
     if (~RSTN) begin
-      regs_q[IER]     <= 8'h0;
-      regs_q[IIR]     <= 8'h1;
-      regs_q[LCR]     <= 8'h0;
-      regs_q[MCR]     <= 8'h0;
+      regs_q[RBR]     <= 8'h00;
+      regs_q[IER]     <= 8'h00;
+      regs_q[IIR]     <= 8'h01;
+      regs_q[LCR]     <= 8'h00;
+      regs_q[MCR]     <= 8'h00;
       regs_q[LSR]     <= 8'h60;
-      regs_q[MSR]     <= 8'h0;
-      regs_q[SCR]     <= 8'h0;
-      regs_q[DLM+'d8] <= 8'h0;
-      regs_q[DLL+'d8] <= 8'h0;
+      regs_q[MSR]     <= 8'h00;
+      regs_q[SCR]     <= 8'h00;
+      regs_q[DLM+'d8] <= 8'h00;
+      regs_q[DLL+'d8] <= 8'h00;
       trigger_level_q <= 2'b00;
       tx_fifo_clr_q   <= 1'b0;
       rx_fifo_clr_q   <= 1'b0;
     end else begin
-      regs_q          <= regs_n;
+      for (i = 0; i < 10; i = i + 1) begin
+        regs_q[i] <= regs_n[i];
+      end
       trigger_level_q <= trigger_level_n;
       tx_fifo_clr_q   <= tx_fifo_clr_n;
       rx_fifo_clr_q   <= rx_fifo_clr_n;

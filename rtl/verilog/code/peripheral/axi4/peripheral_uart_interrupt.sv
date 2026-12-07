@@ -11,7 +11,7 @@
 //                                                                            //
 //              Peripheral-UART for MPSoC                                     //
 //              Universal Asynchronous Receiver-Transmitter for MPSoC         //
-//              AMBA4 APB-Lite Bus Interface                                  //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -77,22 +77,22 @@ module peripheral_uart_interrupt #(
     trigger_level_reached = 1'b0;
     case (trigger_level_i)
       2'b00: begin
-        if ($unsigned(rx_elements_i) == 1) begin
+        if ($unsigned(rx_elements_i) >= 1) begin
           trigger_level_reached = 1'b1;
         end
       end
       2'b01: begin
-        if ($unsigned(rx_elements_i) == 4) begin
+        if ($unsigned(rx_elements_i) >= 4) begin
           trigger_level_reached = 1'b1;
         end
       end
       2'b10: begin
-        if ($unsigned(rx_elements_i) == 8) begin
+        if ($unsigned(rx_elements_i) >= 8) begin
           trigger_level_reached = 1'b1;
         end
       end
       2'b11: begin
-        if ($unsigned(rx_elements_i) == 14) begin
+        if ($unsigned(rx_elements_i) >= 14) begin
           trigger_level_reached = 1'b1;
         end
       end
@@ -106,6 +106,9 @@ module peripheral_uart_interrupt #(
       iir_n = iir_q;
     end else begin
       iir_n = iir_q & ~(clr_int_i);
+      if (iir_n[3:1] == 3'b000) begin
+        iir_n = 4'b0001;
+      end
     end
     // Receiver line status interrupt on: Overrun error, parity error, framing error or break interrupt
     if (IER_i[2] & error_i) begin
@@ -117,7 +120,7 @@ module peripheral_uart_interrupt #(
     else if (IER_i[0] & CTI_i) begin
       iir_n = 4'b1000;
     end  // Transmitter holding register empty
-    else if (IER_i[1] & tx_elements_i == 0) begin
+    else if (IER_i[1] & (tx_elements_i == 0)) begin
       iir_n = 4'b0100;
     end
   end

@@ -42,10 +42,11 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/osvvm/application/peripheral/bb/peripheral_osvvm_design.vhd
-../../../../../../../verification/osvvm/application/peripheral/bb/peripheral_osvvm_design_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/bb/peripheral_bb_pkg.vhd
+../../../../../../../rtl/vhdl/code/peripheral/bb/peripheral_uart_bb.vhd
+../../../../../../../verification/osvvm/application/peripheral/bb/peripheral_design.vhd
 
-../../../../../../../verification/osvvm/library/peripheral/bb/peripheral_osvvm_model.vhd
-../../../../../../../verification/osvvm/library/peripheral/bb/peripheral_osvvm_model_pkg.vhd
+../../../../../../../verification/osvvm/library/peripheral/bb/peripheral_model.vhd
 
-../../../../../../../verification/osvvm/library/peripheral/bb/peripheral_osvvm_testbench.vhd
+../../../../../../../verification/osvvm/library/peripheral/bb/peripheral_testbench.vhd

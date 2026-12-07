@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              Uvm PERIPHERAL UART Design Wrapper                            //
+//              UART Top-Level Loopback Wrapper                               //
+//              WishBone Bus Interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,169 +39,64 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-import peripheral_axi4_pkg::*;
+import peripheral_wb_pkg::*;
 
-module peripheral_design (
+module peripheral_design #(
+  parameter MEM_DEPTH = 64
+) (
+  input  logic                     wb_clk_i,
+  input  logic                     wb_rst_i,
 
-  // Global Signals
-  input wire aclk,
-  input wire aresetn, // Active LOW
+  input  logic [WB_ADDR_WIDTH-1:0] wb_adr_i,
+  input  logic [WB_DATA_WIDTH-1:0] wb_dat_i,
+  input  logic [ WB_SEL_WIDTH-1:0] wb_sel_i,
+  input  logic                     wb_we_i,
+  input  logic                     wb_cyc_i,
+  input  logic                     wb_stb_i,
+  input  logic [              2:0] wb_cti_i,
+  input  logic [              1:0] wb_bte_i,
 
-  // Write Address Channel
-  input  wire [ 3:0] awid,     // Address Write ID
-  input  wire [31:0] awadr,    // Write Address
-  input  wire [ 3:0] awlen,    // Burst Length
-  input  wire [ 2:0] awsize,   // Burst Size
-  input  wire [ 1:0] awburst,  // Burst Type
-  input  wire [ 1:0] awlock,   // Lock Type
-  input  wire [ 3:0] awcache,  // Cache Type
-  input  wire [ 2:0] awprot,   // Protection Type
-  input  wire        awvalid,  // Write Address Valid
-  output reg         awready,  // Write Address Ready
-
-  // Write Data Channel
-  input  wire [ 3:0] wid,     // Write ID
-  input  wire [31:0] wrdata,  // Write Data
-  input  wire [ 3:0] wstrb,   // Write Strobes
-  input  wire        wlast,   // Write Last
-  input  wire        wvalid,  // Write Valid
-  output reg         wready,  // Write Ready
-
-  // Write Response CHannel
-  output reg  [3:0] bid,     // Response ID
-  output reg  [1:0] bresp,   // Write Response
-  output reg        bvalid,  // Write Response Valid
-  input  wire       bready,  // Response Ready
-
-  // Read Address Channel
-  input  wire [ 3:0] arid,     // Read Address ID
-  input  wire [31:0] araddr,   // Read Address
-  input  wire [ 3:0] arlen,    // Burst Length
-  input  wire [ 2:0] arsize,   // Burst Size
-  input  wire [ 1:0] arlock,   // Lock Type
-  input  wire [ 3:0] arcache,  // Cache Type
-  input  wire [ 2:0] arprot,   // Protection Type
-  input  wire        arvalid,  // Read Address Valid
-  output reg         arready,  // Read Address Ready
-
-  // Read Data Channel
-  output reg  [ 3:0] rid,     // Read ID
-  output reg  [31:0] rdata,   // Read Data
-  output reg  [ 1:0] rresp,   // Read Response
-  output reg         rlast,   // Read Last
-  output reg         rvalid,  // Read Valid
-  input  wire        rready   // Read Ready
+  output logic [WB_DATA_WIDTH-1:0] wb_dat_o,
+  output logic                     wb_ack_o,
+  output logic                     wb_err_o,
+  output logic                     wb_rty_o
 );
 
-  // Internal Signals
-  reg     [31:0] memory [0:127];
+  logic [7:0] uart_dat_o;
+  logic       uart_tx_rx_loopback;
+  logic       uart_int_o;
+  logic       uart_rts_o;
+  logic       uart_dtr_o;
+  logic       uart_baud_o;
 
-  // Write Address Channel
-  reg     [31:0] write_address;
-  reg     [ 2:0] write_size;
+  assign wb_dat_o = {24'h000000, uart_dat_o};
+  assign wb_err_o = 1'b0;
+  assign wb_rty_o = 1'b0;
 
-  always @(posedge aclk)
-    if (~aresetn) begin
-      write_address <= 0;
-      awready       <= 1;
-      write_size    <= 0;
-    end else begin
-      if (awvalid) begin
-        write_address <= {2'b00, awadr[31:2]};
-        awready       <= 1;
-      end else begin
-        awready <= 0;
-      end
-    end
+  peripheral_uart_wb #(
+    .SIM  (0),
+    .DEBUG(0)
+  ) dut_uart (
+    .wb_clk_i (wb_clk_i),
+    .wb_rst_i (wb_rst_i),
+    .wb_adr_i (wb_adr_i[2:0]),
+    .wb_dat_i (wb_dat_i[7:0]),
+    .wb_dat_o (uart_dat_o),
+    .wb_we_i  (wb_we_i),
+    .wb_stb_i (wb_stb_i),
+    .wb_cyc_i (wb_cyc_i),
+    .wb_sel_i (wb_sel_i),
+    .wb_ack_o (wb_ack_o),
+    .int_o    (uart_int_o),
+    .srx_pad_i(uart_tx_rx_loopback),
+    .stx_pad_o(uart_tx_rx_loopback),
+    .rts_pad_o(uart_rts_o),
+    .cts_pad_i(1'b1),
+    .dtr_pad_o(uart_dtr_o),
+    .dsr_pad_i(1'b1),
+    .ri_pad_i (1'b0),
+    .dcd_pad_i(1'b1),
+    .baud_o   (uart_baud_o)
+  );
 
-  // Write Burst Counting
-  always @(posedge aclk)
-    if (~aresetn) begin
-      write_size <= 0;
-    end else begin
-      if (awvalid) begin
-        write_size <= awsize;
-      end
-    end
-
-  // Write Data Channel
-  reg [31:0] write_data;
-  reg [ 3:0] write_strobe;
-  always @(posedge aclk)
-    if (~aresetn) begin
-      write_data   <= 0;
-      wready       <= 1;
-      write_strobe <= 0;
-    end else begin
-      if (wvalid) begin
-        write_data   <= wrdata;
-        wready       <= 1;
-        write_strobe <= wstrb;
-      end else begin
-        wready <= 0;
-      end
-    end
-
-  // Write Response Channel
-  always @(posedge aclk)
-    if (~aresetn) begin
-      bid    <= 0;
-      bresp  <= AXI_RESPONSE_OKAY;
-      bvalid <= 0;
-    end else begin
-      if (bready & wlast) begin
-        bvalid <= 1;
-      end else begin
-        bvalid <= 0;
-      end
-    end
-
-  // Read Address Channel
-  reg [31:0] read_address;
-  always @(posedge aclk)
-    if (~aresetn) begin
-      read_address <= 0;
-      arready      <= 0;
-    end else begin
-      if (arvalid) begin
-        read_address <= {2'b00, araddr[31:2]};
-        arready      <= 1;
-      end else begin
-        arready <= 0;
-      end
-    end
-
-  // Read Data Channel
-  always @(posedge aclk)
-    if (~aresetn) begin
-      rdata  <= 0;
-      rvalid <= 0;
-      rresp  <= AXI_RESPONSE_OKAY;
-      rlast  <= 0;
-    end else begin
-      if (rready) begin
-        rdata  <= memory[read_address];
-        rvalid <= 1;
-      end else begin
-        rdata  <= 0;
-        rvalid <= 0;
-      end
-    end
-
-  // Memory Operations
-
-  // Memory Write
-  always @(posedge aclk) begin
-    if (wready) begin
-      case (write_strobe)
-        4'b0001: memory[write_address] <= {memory[write_address][31:8], write_data[7:0]};
-        4'b0010: memory[write_address] <= {memory[write_address][31:16], write_data[15:8], memory[write_address][7:0]};
-        4'b0100: memory[write_address] <= {memory[write_address][31:24], write_data[23:16], memory[write_address][15:0]};
-        4'b1000: memory[write_address] <= {write_data[31:24], memory[write_address][23:0]};
-        4'b0011: memory[write_address] <= {write_data[31:16], memory[write_address][15:0]};
-        4'b1100: memory[write_address] <= {memory[write_address][31:16], write_data[15:0]};
-        4'b1111: memory[write_address] <= write_data[31:0];
-      endcase
-    end
-  end
-endmodule  // peripheral_design
+endmodule

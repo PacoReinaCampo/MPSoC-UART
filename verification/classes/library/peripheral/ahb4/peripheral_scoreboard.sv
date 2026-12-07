@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              Classes PERIPHERAL UART Scoreboard Class                      //
+//              UART Register Reference Checker                               //
+//              AMBA4 AHB-Lite Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -39,30 +41,59 @@
 
 class peripheral_scoreboard;
   int compare_cnt;
+  int errors;
+  logic [7:0] reg_dll, reg_dlm, reg_ier, reg_lcr, reg_mcr, reg_scr;
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard);
+  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
+    compare_cnt = 0;
+    errors      = 0;
+    reg_dll     = 8'h00;
+    reg_dlm     = 8'h00;
+    reg_ier     = 8'h00;
+    reg_lcr     = 8'h00;
+    reg_mcr     = 8'h00;
+    reg_scr     = 8'h00;
   endfunction
 
-  task run;
+  task run();
+    peripheral_transaction tr;
     forever begin
-      // Transaction method instantiation
-      peripheral_transaction transaction;
-
-      // Create transaction method
-      transaction = new();
-
-      monitor_to_scoreboard.get(transaction);
-
-      if (transaction.rdata !== transaction.wrdata) begin
-        $display("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", transaction.rdata, transaction.wrdata);
-      end else begin
-        $display("Matched: Read = 0x%04x; Expected = 0x%04x", transaction.rdata, transaction.wrdata);
+      monitor_to_scoreboard.get(tr);
+      begin
+        logic [2:0] reg_idx;
+        logic [7:0] exp_byte;
+        reg_idx = tr.addr[4:2];
+        if (tr.err !== 1'b0) begin
+          errors++;
+          $fatal(1, "AHB4 UART unexpected bus error at %h", tr.addr);
+        end
+        if (tr.is_write) begin
+          case (reg_idx)
+            3'd0: if (reg_lcr[7]) reg_dll = tr.wdata[7:0];
+            3'd1: if (reg_lcr[7]) reg_dlm = tr.wdata[7:0]; else reg_ier = tr.wdata[7:0];
+            3'd3: reg_lcr = tr.wdata[7:0];
+            3'd4: reg_mcr = tr.wdata[7:0];
+            3'd7: reg_scr = tr.wdata[7:0];
+            default: ;
+          endcase
+        end else begin
+          case (reg_idx)
+            3'd0: exp_byte = reg_lcr[7] ? reg_dll : tr.rdata[7:0];
+            3'd1: exp_byte = reg_lcr[7] ? reg_dlm : reg_ier;
+            3'd3: exp_byte = reg_lcr;
+            3'd4: exp_byte = reg_mcr;
+            3'd7: exp_byte = reg_scr;
+            default: exp_byte = tr.rdata[7:0];
+          endcase
+          if (tr.rdata[7:0] !== exp_byte) begin
+            errors++;
+            $fatal(1, "AHB4 UART read mismatch at %h: got %h expected %h", tr.addr, tr.rdata[7:0], exp_byte);
+          end
+        end
+        compare_cnt++;
       end
-      compare_cnt++;
     end
   endtask
 endclass

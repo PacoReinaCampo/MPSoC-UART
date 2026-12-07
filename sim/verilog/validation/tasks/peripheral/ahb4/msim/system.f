@@ -1,0 +1,9 @@
++incdir+../../../../../../../validation/tasks/library/peripheral/ahb4
+../../../../../../../rtl/verilog/code/pkg/peripheral/ahb4/peripheral_ahb4_pkg.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_uart_fifo.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_uart_interrupt.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_uart_rx.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_uart_tx.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_uart_ahb4.sv
+../../../../../../../validation/tasks/application/peripheral/ahb4/peripheral_design.sv
+../../../../../../../validation/tasks/library/peripheral/ahb4/peripheral_testbench.sv

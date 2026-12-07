@@ -1,149 +1,161 @@
 library
 ├── bfm
 │   ├── ahb4
+│   │   ├── peripheral_interface.sv
+│   │   ├── peripheral_model.sv
+│   │   ├── peripheral_testbench.sv
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
 │   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
 │   │   └── peripheral_uvm_test.sv
 │   ├── apb4
+│   │   ├── peripheral_interface.sv
+│   │   ├── peripheral_model.sv
+│   │   ├── peripheral_testbench.sv
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
 │   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
 │   │   └── peripheral_uvm_test.sv
 │   ├── axi4
+│   │   ├── peripheral_interface.sv
+│   │   ├── peripheral_model.sv
+│   │   ├── peripheral_testbench.sv
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
 │   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
 │   │   └── peripheral_uvm_test.sv
 │   ├── bb
+│   │   ├── peripheral_interface.sv
+│   │   ├── peripheral_model.sv
+│   │   ├── peripheral_testbench.sv
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
 │   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
 │   │   └── peripheral_uvm_test.sv
 │   ├── tl
+│   │   ├── peripheral_interface.sv
+│   │   ├── peripheral_model.sv
+│   │   ├── peripheral_testbench.sv
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
 │   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
 │   │   └── peripheral_uvm_test.sv
 │   └── wb
+│       ├── peripheral_interface.sv
+│       ├── peripheral_model.sv
+│       ├── peripheral_testbench.sv
 │       ├── peripheral_uvm_agent.sv
 │       ├── peripheral_uvm_driver.sv
 │       ├── peripheral_uvm_environment.sv
-│       ├── peripheral_uvm_interface.sv
 │       ├── peripheral_uvm_monitor.sv
 │       ├── peripheral_uvm_scoreboard.sv
 │       ├── peripheral_uvm_sequence_item.sv
 │       ├── peripheral_uvm_sequencer.sv
 │       ├── peripheral_uvm_sequence.sv
-│       ├── peripheral_uvm_testbench.sv
 │       └── peripheral_uvm_test.sv
 └── peripheral
     ├── ahb4
+    │   ├── peripheral_interface.sv
+    │   ├── peripheral_model.sv
+    │   ├── peripheral_testbench.sv
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
-    │   ├── peripheral_uvm_interface.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_scoreboard.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
     │   ├── peripheral_uvm_sequence.sv
-    │   ├── peripheral_uvm_testbench.sv
     │   └── peripheral_uvm_test.sv
     ├── apb4
+    │   ├── peripheral_interface.sv
+    │   ├── peripheral_model.sv
+    │   ├── peripheral_testbench.sv
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
-    │   ├── peripheral_uvm_interface.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_scoreboard.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
     │   ├── peripheral_uvm_sequence.sv
-    │   ├── peripheral_uvm_testbench.sv
     │   └── peripheral_uvm_test.sv
     ├── axi4
+    │   ├── peripheral_interface.sv
+    │   ├── peripheral_model.sv
+    │   ├── peripheral_testbench.sv
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
-    │   ├── peripheral_uvm_interface.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_scoreboard.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
     │   ├── peripheral_uvm_sequence.sv
-    │   ├── peripheral_uvm_testbench.sv
     │   └── peripheral_uvm_test.sv
     ├── bb
+    │   ├── peripheral_interface.sv
+    │   ├── peripheral_model.sv
+    │   ├── peripheral_testbench.sv
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
-    │   ├── peripheral_uvm_interface.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_scoreboard.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
     │   ├── peripheral_uvm_sequence.sv
-    │   ├── peripheral_uvm_testbench.sv
     │   └── peripheral_uvm_test.sv
     ├── tl
+    │   ├── peripheral_interface.sv
+    │   ├── peripheral_model.sv
+    │   ├── peripheral_testbench.sv
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
-    │   ├── peripheral_uvm_interface.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_scoreboard.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
     │   ├── peripheral_uvm_sequence.sv
-    │   ├── peripheral_uvm_testbench.sv
     │   └── peripheral_uvm_test.sv
     └── wb
+        ├── peripheral_interface.sv
+        ├── peripheral_model.sv
+        ├── peripheral_testbench.sv
         ├── peripheral_uvm_agent.sv
         ├── peripheral_uvm_driver.sv
         ├── peripheral_uvm_environment.sv
-        ├── peripheral_uvm_interface.sv
         ├── peripheral_uvm_monitor.sv
         ├── peripheral_uvm_scoreboard.sv
         ├── peripheral_uvm_sequence_item.sv
         ├── peripheral_uvm_sequencer.sv
         ├── peripheral_uvm_sequence.sv
-        ├── peripheral_uvm_testbench.sv
         └── peripheral_uvm_test.sv
 
-14 directories, 132 files
+14 directories, 144 files

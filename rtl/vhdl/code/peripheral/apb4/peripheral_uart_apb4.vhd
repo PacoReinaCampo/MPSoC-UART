@@ -11,7 +11,7 @@
 --                                                                            --
 --              Peripheral-UART for MPSoC                                     --
 --              Universal Asynchronous Receiver-Transmitter for MPSoC         --
---              AMBA4 APB-Lite Bus Interface                                  --
+--              AMBA4 APB4 Bus Interface                                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -45,7 +45,7 @@ use ieee.numeric_std.all;
 use ieee.math_real.all;
 
 use work.vhdl_pkg.all;
-use work.peripheral_ahb4_pkg.all;
+use work.peripheral_apb4_pkg.all;
 
 entity peripheral_uart_apb4 is
   generic (
@@ -217,8 +217,8 @@ architecture rtl of peripheral_uart_apb4 is
   signal tx_ready : std_logic;
 
   -- rx flow control
-  signal apb_rx_ready : std_logic;
   signal rx_valid     : std_logic;
+  signal rx_err_clr   : std_logic;
 
   signal tx_fifo_clr_n, tx_fifo_clr_q : std_logic;
   signal rx_fifo_clr_n, rx_fifo_clr_q : std_logic;
@@ -257,7 +257,7 @@ begin
       cfg_bits_i      => regs_q(LCR)(1 downto 0),
       busy_o          => open,
       err_o           => parity_error,
-      err_clr_i       => '1',
+      err_clr_i       => rx_err_clr,
       rx_data_o       => rx_data,
       rx_valid_o      => rx_valid,
       rx_ready_i      => rx_ready
@@ -280,7 +280,8 @@ begin
       tx_ready_o => tx_ready
       );
 
-  cfg_div_i <= regs_q(DLM+8) & regs_q(DLL+8);
+  rx_err_clr <= rx_valid and rx_ready;
+  cfg_div_i  <= regs_q(DLM+8) & regs_q(DLL+8);
 
   uart_rx_fifo_i : peripheral_uart_fifo
     generic map (
@@ -341,7 +342,7 @@ begin
       rstn_i => RSTN,
 
       IER_i => regs_q(IER)(2 downto 0),  -- interrupt enable register
-      RDA_i => regs_n(LSR)(5),           -- receiver data available
+      RDA_i => regs_n(LSR)(0),           -- receiver data available
       CTI_i => '0',                      -- character timeout indication
 
       error_i         => regs_n(LSR)(2),
@@ -358,17 +359,18 @@ begin
   -- UART Registers
 
   -- register write and update logic
-  processing_0 : process (register_adr)
+  processing_0 : process (all)
   begin
     regs_n          <= regs_q;
     trigger_level_n <= trigger_level_q;
     fifo_tx_valid   <= '0';
+    fifo_tx_data    <= (others => '0');
     tx_fifo_clr_n   <= '0';             -- self clearing
     rx_fifo_clr_n   <= '0';             -- self clearing
     -- rx status
-    regs_n(LSR)(0)  <= fifo_rx_valid;   -- fifo is empty
-    -- parity error on receiving part has occured
-    regs_n(LSR)(2)  <= fifo_rx_data(8);  -- parity error is detected when element is retrieved
+    regs_n(LSR)(0)  <= fifo_rx_valid;   -- rx fifo has data
+    -- parity error on receiving part has occurred
+    regs_n(LSR)(2)  <= fifo_rx_valid and fifo_rx_data(8);  -- parity error is detected when element is retrieved
     -- tx status register
     regs_n(LSR)(5)  <= not reduce_or(tx_elements);  -- fifo is empty
     regs_n(LSR)(6)  <= tx_ready and not reduce_or(tx_elements);  -- shift register and fifo are empty
@@ -398,6 +400,10 @@ begin
           rx_fifo_clr_n   <= PWDATA(1);
           tx_fifo_clr_n   <= PWDATA(2);
           trigger_level_n <= PWDATA(7 downto 6);
+        when HMCR =>
+          regs_n(MCR) <= PWDATA(7 downto 0);
+        when HSCR =>
+          regs_n(SCR) <= PWDATA(7 downto 0);
         when others =>
           null;
       end case;
@@ -405,10 +411,9 @@ begin
   end process;
 
   -- register read logic
-  processing_1 : process (register_adr)
+  processing_1 : process (all)
   begin
     PRDATA        <= (others => '0');
-    apb_rx_ready  <= '0';
     fifo_rx_ready <= '0';
     clr_int       <= (others => '0');
     if (PSEL = '1' and PENABLE = '1' and PWRITE = '0') then
@@ -426,7 +431,7 @@ begin
         when HLSR =>
           -- Line Status Register
           PRDATA  <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(LSR));
-          clr_int <= "1100";            -- clear parrity interrupt error
+          clr_int <= "1100";            -- clear parity interrupt error
         when HLCR =>
           -- Line Control Register
           PRDATA <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(LCR));
@@ -440,18 +445,25 @@ begin
           end if;
         when HIIR =>
           -- interrupt identification register read only
-          PRDATA  <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & "0110" & IIR_o);
+          PRDATA  <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & "1100" & IIR_o);
           clr_int <= "0100";  -- clear Transmitter Holding Register Empty
+        when HMCR =>
+          PRDATA <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(MCR));
+        when HMSR =>
+          PRDATA <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(MSR));
+        when HSCR =>
+          PRDATA <= (std_logic_vector(to_unsigned(0, APB_DATA_WIDTH-8)) & regs_q(SCR));
         when others =>
           null;
       end case;
     end if;
   end process;
 
-  -- synchronouse part
+  -- synchronous part
   processing_2 : process (CLK, RSTN)
   begin
     if (RSTN = '0') then
+      regs_q(RBR)     <= X"00";
       regs_q(IER)     <= X"00";
       regs_q(IIR)     <= X"01";
       regs_q(LCR)     <= X"00";

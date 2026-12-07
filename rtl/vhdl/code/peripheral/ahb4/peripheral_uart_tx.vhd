@@ -122,7 +122,7 @@ begin
     end case;
   end process;
 
-  processing_1 : process (CS)
+  processing_1 : process (all)
   begin
     ns                 <= CS;
     tx_o               <= '1';
@@ -136,10 +136,11 @@ begin
       when IDLE =>
         if (cfg_en_i = '1') then
           tx_ready_o <= '1';
-        elsif (tx_valid_i = '1') then
-          ns            <= START_BIT;
-          sampleData    <= '1';
-          reg_data_next <= tx_data_i;
+          if (tx_valid_i = '1') then
+            ns            <= START_BIT;
+            sampleData    <= '1';
+            reg_data_next <= tx_data_i;
+          end if;
         end if;
       when START_BIT =>
         tx_o            <= '0';

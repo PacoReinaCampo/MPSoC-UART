@@ -11,7 +11,7 @@
 //                                                                            //
 //              Package                                                       //
 //              Bus Functional Model                                          //
-//              AMBA4 AXI-Lite Bus Interface                                  //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -84,7 +84,7 @@ package peripheral_axi4_pkg;
   localparam AXI_LOCK_NORMAL = 2'b00;
   localparam AXI_LOCK_EXCLUSIVE = 2'b01;
   localparam AXI_LOCK_LOCKED = 2'b10;
-  localparam AXI_LOCK__RESERVED = 2'b11;
+  localparam AXI_LOCK_RESERVED = 2'b11;
 
   // Protection Type
   localparam AXI_PROTECTION_NORMAL = 3'b000;
@@ -98,7 +98,7 @@ package peripheral_axi4_pkg;
   localparam AXI_RESPONSE_OKAY = 2'b00;
   localparam AXI_RESPONSE_EXOKAY = 2'b01;
   localparam AXI_RESPONSE_SLAVE_ERROR = 2'b10;
-  localparam AXI_RESPONSE_DECODE_ERROR = 2'b10;
+  localparam AXI_RESPONSE_DECODE_ERROR = 2'b11;
 
   // Address Test
   localparam AXI_ADDRESS_TEST = 32'h0000000F;

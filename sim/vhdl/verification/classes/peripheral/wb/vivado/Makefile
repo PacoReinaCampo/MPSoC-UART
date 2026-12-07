@@ -45,7 +45,7 @@
 all: build simulate
 
 build:
-	xvlog -prj system.prj
+	xvlog -i ../../../../../../../rtl/verilog/code/pkg/core -prj system.prj
 
 simulate:
 	xelab peripheral_testbench

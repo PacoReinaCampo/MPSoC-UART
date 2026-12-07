@@ -228,6 +228,7 @@ begin
               elsif (lcr(UART_LC_PE) = '0') then  -- end of byte
                 tstate_o <= s_send_stop;
               else
+                state_ep_sp := lcr(UART_LC_EP) & lcr(UART_LC_SP);
                 case (state_ep_sp) is
                   when "00" =>
                     bit_out <= not parity_xor;
@@ -259,8 +260,9 @@ begin
             stx_o_tmp <= bit_out;
           when s_send_stop =>
             if (reduce_nor(counter) = '1') then
+              state_sb := lcr(UART_LC_SB) & lcr(1 downto 0);
               case (state_sb) is
-                when "0XX" =>
+                when "000" | "001" | "010" | "011" =>
                   -- 1 stop bit ok igor
                   counter <= "01101";
                 when "100" =>
@@ -286,8 +288,6 @@ begin
         tf_pop <= '0';
       end if;
     end if;
-    state_ep_sp := lcr(UART_LC_EP) & lcr(UART_LC_SP);
-    state_sb    := lcr(UART_LC_SB) & lcr(1 downto 0);
   end process;  -- transmitter logic
 
   tf_count  <= tf_count_o;

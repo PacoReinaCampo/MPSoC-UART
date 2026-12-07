@@ -129,7 +129,7 @@ begin
     end case;
   end process;
 
-  processing_1 : process (CS)
+  processing_1 : process (all)
   begin
     ns                 <= CS;
     sampleData         <= '0';
@@ -216,7 +216,8 @@ begin
     elsif (rising_edge(clk_i)) then
       if (bit_done = '1') then
         parity_bit <= parity_bit_next;
-      elsif (sampleData = '1') then
+      end if;
+      if (sampleData = '1') then
         reg_data <= reg_data_next;
       end if;
       reg_bit_count <= reg_bit_count_next;

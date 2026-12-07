@@ -11,7 +11,7 @@
 --                                                                            --
 --              Peripheral-UART for MPSoC                                     --
 --              Universal Asynchronous Receiver-Transmitter for MPSoC         --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              AMBA4 AXI4 Bus Interface                                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -44,7 +44,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 use work.vhdl_pkg.all;
-use work.peripheral_ahb4_pkg.all;
+use work.peripheral_axi4_pkg.all;
 
 entity peripheral_uart_tx is
   port (
@@ -122,7 +122,7 @@ begin
     end case;
   end process;
 
-  processing_1 : process (CS)
+  processing_1 : process (all)
   begin
     ns                 <= CS;
     tx_o               <= '1';
@@ -136,10 +136,11 @@ begin
       when IDLE =>
         if (cfg_en_i = '1') then
           tx_ready_o <= '1';
-        elsif (tx_valid_i = '1') then
-          ns            <= START_BIT;
-          sampleData    <= '1';
-          reg_data_next <= tx_data_i;
+          if (tx_valid_i = '1') then
+            ns            <= START_BIT;
+            sampleData    <= '1';
+            reg_data_next <= tx_data_i;
+          end if;
         end if;
       when START_BIT =>
         tx_o            <= '0';

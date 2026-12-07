@@ -134,14 +134,6 @@ architecture rtl of peripheral_uart_regs_wb is
   end component;
 
   ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-  constant PRESCALER_PRESET_HARD : std_logic := '1';
-
-  constant PRESCALER_HIGH_PRESET : std_logic_vector(7 downto 0) := X"00";
-  constant PRESCALER_LOW_PRESET  : std_logic_vector(7 downto 0) := X"00";
-
-  ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
   signal enable : std_logic;
@@ -275,7 +267,7 @@ begin
 
   cts_pad_i <= modem_inputs(3);
   dsr_pad_i <= modem_inputs(2);
-  dsr_pad_i <= modem_inputs(1);
+  ri_pad_i  <= modem_inputs(1);
   dcd_pad_i <= modem_inputs(0);
 
   cts <= not cts_pad_i;
@@ -317,7 +309,7 @@ begin
   i_uart_sync_flops : peripheral_uart_sync_flops_wb
     generic map (
       WIDTH      => 1,
-      INIT_VALUE => '0'
+      INIT_VALUE => '1'
       )
     port map (
       rst_i           => wb_rst_i,
@@ -451,18 +443,12 @@ begin
   processing_5 : process (clk, wb_rst_i)
   begin
     if (wb_rst_i = '1') then
-      ier <= "0000";                    -- no interrupts after reset
-      if (PRESCALER_PRESET_HARD = '1') then
-        dl(15 downto 8) <= PRESCALER_HIGH_PRESET;
-      elsif (PRESCALER_PRESET_HARD = '0') then
-        dl(15 downto 8) <= (others => '0');
-      end if;
+      ier             <= "0000";        -- no interrupts after reset
+      dl(15 downto 8) <= (others => '0');
     elsif (rising_edge(clk)) then
       if (wb_we_i = '1' and wb_addr_i = UART_REG_IE) then
         if (dlab = '1') then
-          if (PRESCALER_PRESET_HARD = '0') then
-            dl(15 downto 8) <= wb_dat_i;
-          end if;
+          dl(15 downto 8) <= wb_dat_i;
         else                            -- ier uses only 4 lsb
           ier <= wb_dat_i(3 downto 0);
         end if;
@@ -518,21 +504,15 @@ begin
   processing_9 : process (clk, wb_rst_i)
   begin
     if (wb_rst_i = '1') then
-      if (PRESCALER_PRESET_HARD = '1') then
-        dl(7 downto 0) <= PRESCALER_LOW_PRESET;
-      elsif (PRESCALER_PRESET_HARD = '0') then
-        dl(7 downto 0) <= (others => '0');
-      end if;
-      tf_push   <= '0';
-      start_dlc <= '0';
+      dl(7 downto 0) <= (others => '0');
+      tf_push        <= '0';
+      start_dlc      <= '0';
     elsif (rising_edge(clk)) then
       if (wb_we_i = '1' and wb_addr_i = UART_REG_TR) then
         if (dlab = '1') then
-          if (PRESCALER_PRESET_HARD = '0') then
-            dl(7 downto 0) <= wb_dat_i;
-          end if;
-          start_dlc <= '1';             -- enable DL counter
-          tf_push   <= '0';
+          dl(7 downto 0) <= wb_dat_i;
+          start_dlc      <= '1';        -- enable DL counter
+          tf_push        <= '0';
         else
           tf_push   <= '1';
           start_dlc <= '0';
@@ -580,7 +560,7 @@ begin
   -- Line Status Register
 
   -- activation conditions
-  lsr0 <= to_stdlogic(unsigned(tf_count) = to_unsigned(0, UART_FIFO_COUNTER_W)) and rf_push_pulse;  -- data in receiver fifo available set condition
+  lsr0 <= to_stdlogic(unsigned(rf_count) = to_unsigned(0, UART_FIFO_COUNTER_W)) and rf_push_pulse;  -- data in receiver fifo available set condition
   lsr1 <= rf_overrun;                   -- Receiver overrun error
 
   lsr2 <= rf_data_out(1);               -- parity error bit
@@ -653,7 +633,7 @@ begin
       if (lsr_mask = '1') then
         lsr2r <= '0';
       else
-        lsr2r <= lsr2r or (lsr1 and not lsr2_d);  -- set on rise
+        lsr2r <= lsr2r or (lsr2 and not lsr2_d);  -- set on rise
       end if;
     end if;
   end process;
@@ -805,27 +785,19 @@ begin
       when "0100" =>
         -- 6.5 bits
         block_value <= std_logic_vector(to_unsigned(103, 8));
-      when "0001" =>
-      when "1000" =>
+      when "0001" | "1000" =>
         -- 7 bits
         block_value <= std_logic_vector(to_unsigned(111, 8));
       when "1100" =>
         -- 7.5 bits
         block_value <= std_logic_vector(to_unsigned(119, 8));
-      when "0010" =>
-      when "0101" =>
-      when "1001" =>
+      when "0010" | "0101" | "1001" =>
         -- 8 bits
         block_value <= std_logic_vector(to_unsigned(127, 8));
-      when "0011" =>
-      when "0110" =>
-      when "1010" =>
-      when "1101" =>
+      when "0011" | "0110" | "1010" | "1101" =>
         -- 9 bits
         block_value <= std_logic_vector(to_unsigned(143, 8));
-      when "0111" =>
-      when "1011" =>
-      when "1110" =>
+      when "0111" | "1011" | "1110" =>
         -- 10 bits
         block_value <= std_logic_vector(to_unsigned(159, 8));
       when "1111" =>
@@ -860,7 +832,7 @@ begin
 
   --  INTERRUPT LOGIC
   rls_int  <= ier(UART_IE_RLS) and (lsr(UART_LS_OE) or lsr(UART_LS_PE) or lsr(UART_LS_FE) or lsr(UART_LS_BI));
-  rda_int  <= ier(UART_IE_RDA) and to_stdlogic(rf_count >= '0' & trigger_level);
+  rda_int  <= ier(UART_IE_RDA) and to_stdlogic(unsigned(rf_count) >= unsigned('0' & trigger_level));
   thre_int <= ier(UART_IE_THRE) and lsr(UART_LS_TFE);
   ms_int   <= ier(UART_IE_MS) and (reduce_or(msr(3 downto 0)));
   ti_int   <= ier(UART_IE_RDA) and to_stdlogic(counter_t = "0000000000") and reduce_or(rf_count);
@@ -953,8 +925,8 @@ begin
     if (wb_rst_i = '1') then
       thre_int_pnd <= '0';
     elsif (rising_edge(clk)) then
-      if (iir_read = '1' and iir(UART_II_IP) = '0' and iir(3 downto 1) = UART_II_THRE) then
-        thre_int_pnd <= fifo_write or '0';
+      if (fifo_write = '1' or (iir_read = '1' and iir(UART_II_IP) = '0' and iir(3 downto 1) = UART_II_THRE)) then
+        thre_int_pnd <= '0';
       elsif (thre_int_rise = '1') then
         thre_int_pnd <= '1';
       else

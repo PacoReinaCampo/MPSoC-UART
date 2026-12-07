@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              Uvm PERIPHERAL UART Design Wrapper                            //
+//              UART Top-Level Loopback Wrapper                               //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -40,45 +42,34 @@
 import peripheral_bb_pkg::*;
 
 module peripheral_design #(
-  parameter AW = 32,  // Address bus
-  parameter DW = 32,  // Data bus
-
-  parameter MEMORY_SIZE = 256  // Memory Size
+  parameter [14:0] BASE_ADDR = 15'h0080
 ) (
-  input  wire          mclk,  // RAM clock
-  input  wire          rst,   // Asynchronous Reset - active low
-
-  input  wire [AW-1:0] addr,  // RAM address
-  output reg  [DW-1:0] dout,  // RAM data input
-  input  wire [DW-1:0] din,   // RAM data output
-  input  wire          cen,   // RAM chip enable (low active)
-  input  wire [   1:0] wen    // RAM write enable (low active)
+  output logic [BB_DATA_WIDTH-1:0] per_dout,
+  input  logic                     mclk,
+  input  logic [BB_ADDR_WIDTH-1:0] per_addr,
+  input  logic [BB_DATA_WIDTH-1:0] per_din,
+  input  logic                     per_en,
+  input  logic [  BB_WE_WIDTH-1:0] per_we,
+  input  logic                     puc_rst
 );
 
-  // RAM Memory
+  logic uart_tx_rx_loopback;
+  logic irq_uart_rx;
+  logic irq_uart_tx;
 
-  reg  [DW-1:0] memory [0:(MEMORY_SIZE/2)-1];
+  peripheral_uart_bb dut_uart (
+    .irq_uart_rx(irq_uart_rx),
+    .irq_uart_tx(irq_uart_tx),
+    .per_dout   (per_dout),
+    .uart_txd   (uart_tx_rx_loopback),
+    .mclk       (mclk),
+    .per_addr   (per_addr),
+    .per_din    (per_din),
+    .per_en     (per_en),
+    .per_we     (per_we),
+    .puc_rst    (puc_rst),
+    .smclk_en   (1'b1),
+    .uart_rxd   (uart_tx_rx_loopback)
+  );
 
-  reg  [AW-1:0] ram_address_register;
-
-  wire [DW-1:0] memory_value = memory[addr];
-
-  always @(posedge mclk) begin
-    if (~rst) begin
-      memory[addr] <= 0;
-    end else if (~cen & addr < (MEMORY_SIZE/2)) begin
-      if (wen == 2'b00) begin
-        memory[addr] <= din;
-      end else if (wen == 2'b01) begin
-        memory[addr] <= {din[DW-1:DW/2], memory_value[DW/2-1:0]};
-      end else if (wen == 2'b10) begin
-        memory[addr] <= {memory_value[DW-1:DW/2], din[DW/2-1:0]};
-      end
-
-      ram_address_register <= addr;
-    end
-  end
-
-  assign dout = memory[ram_address_register];
-
-endmodule  // peripheral_design
+endmodule

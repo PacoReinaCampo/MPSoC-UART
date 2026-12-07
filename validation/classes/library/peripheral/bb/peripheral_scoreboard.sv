@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              Classes PERIPHERAL UART Scoreboard Class                      //
+//              UART Register Reference Checker                               //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -39,30 +41,49 @@
 
 class peripheral_scoreboard;
   int compare_cnt;
+  int errors;
+  logic [ 7:0] reg_ctrl;
+  logic [15:0] reg_baud;
+  logic [ 7:0] reg_data_tx;
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard);
+  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
+    compare_cnt = 0;
+    errors      = 0;
+    reg_ctrl    = 8'h00;
+    reg_baud    = 16'h0000;
+    reg_data_tx = 8'h00;
   endfunction
 
-  task run;
+  task run();
+    peripheral_transaction tr;
     forever begin
-      // Transaction method instantiation
-      peripheral_transaction transaction;
-
-      // Create transaction method
-      transaction = new();
-
-      monitor_to_scoreboard.get(transaction);
-
-      if (transaction.rdata !== transaction.wrdata) begin
-        $display("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", transaction.rdata, transaction.wrdata);
-      end else begin
-        $display("Matched: Read = 0x%04x; Expected = 0x%04x", transaction.rdata, transaction.wrdata);
+      monitor_to_scoreboard.get(tr);
+      begin
+        if (tr.is_write) begin
+          if (tr.addr == 14'h0040 && tr.strb[0]) reg_ctrl = tr.wdata[7:0] & 8'h73;
+          if (tr.addr == 14'h0041) begin
+            if (tr.strb[0]) reg_baud[ 7:0] = tr.wdata[ 7:0];
+            if (tr.strb[1]) reg_baud[15:8] = tr.wdata[15:8];
+          end
+          if (tr.addr == 14'h0042 && tr.strb[0]) reg_data_tx = tr.wdata[7:0];
+        end else begin
+          if (tr.addr == 14'h0040 && tr.rdata[7:0] !== reg_ctrl) begin
+            errors++;
+            $fatal(1, "BB UART CTRL mismatch: got %h expected %h", tr.rdata[7:0], reg_ctrl);
+          end
+          if (tr.addr == 14'h0041 && tr.rdata !== reg_baud) begin
+            errors++;
+            $fatal(1, "BB UART BAUD mismatch: got %h expected %h", tr.rdata, reg_baud);
+          end
+          if (tr.addr == 14'h0042 && tr.rdata[7:0] !== reg_data_tx) begin
+            errors++;
+            $fatal(1, "BB UART DATA_TX mismatch: got %h expected %h", tr.rdata[7:0], reg_data_tx);
+          end
+        end
+        compare_cnt++;
       end
-      compare_cnt++;
     end
   endtask
 endclass

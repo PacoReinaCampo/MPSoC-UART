@@ -42,10 +42,20 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/types/application/peripheral/wb/peripheral_types_design.vhd
-../../../../../../../verification/types/application/peripheral/wb/peripheral_types_design_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/peripheral_uart_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/wb/peripheral_wb_pkg.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_raminfr_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_sync_flops_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_rfifo_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_tfifo_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_receiver_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_transmitter_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_regs_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_bridge_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_wb.vhd
+../../../../../../../verification/types/application/peripheral/wb/peripheral_design.vhd
 
-../../../../../../../verification/types/library/peripheral/wb/peripheral_types_model.vhd
-../../../../../../../verification/types/library/peripheral/wb/peripheral_types_model_pkg.vhd
+../../../../../../../verification/types/library/peripheral/wb/peripheral_model.vhd
 
-../../../../../../../verification/types/library/peripheral/wb/peripheral_types_testbench.vhd
+../../../../../../../verification/types/library/peripheral/wb/peripheral_testbench.vhd

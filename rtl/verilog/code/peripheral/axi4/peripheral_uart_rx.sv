@@ -11,7 +11,7 @@
 //                                                                            //
 //              Peripheral-UART for MPSoC                                     //
 //              Universal Asynchronous Receiver-Transmitter for MPSoC         //
-//              AMBA4 APB-Lite Bus Interface                                  //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -195,7 +195,8 @@ module peripheral_uart_rx (
     end else begin
       if (bit_done) begin
         parity_bit <= parity_bit_next;
-      end else if (sampleData) begin
+      end
+      if (sampleData) begin
         reg_data <= reg_data_next;
       end
       reg_bit_count <= reg_bit_count_next;

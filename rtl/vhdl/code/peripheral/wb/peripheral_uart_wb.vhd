@@ -88,7 +88,7 @@ architecture rtl of peripheral_uart_wb is
   -- Components
   ------------------------------------------------------------------------------
 
-  component peripheral_uart_peripheral_bridge_wb
+  component peripheral_uart_bridge_wb
     port (
       clk : in std_logic;
 
@@ -153,7 +153,7 @@ begin
   ------------------------------------------------------------------------------
 
   -- WISHBONE interface module
-  uart_peripheral_bridge_wb : peripheral_uart_peripheral_bridge_wb
+  uart_bridge_wb : peripheral_uart_bridge_wb
     port map (
       clk        => wb_clk_i,
       wb_rst_i   => wb_rst_i,

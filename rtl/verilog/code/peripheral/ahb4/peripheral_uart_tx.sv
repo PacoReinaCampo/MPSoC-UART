@@ -11,7 +11,7 @@
 //                                                                            //
 //              Peripheral-UART for MPSoC                                     //
 //              Universal Asynchronous Receiver-Transmitter for MPSoC         //
-//              AMBA4 APB-Lite Bus Interface                                  //
+//              AMBA4 AHB-Lite Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -115,10 +115,11 @@ module peripheral_uart_tx (
       IDLE: begin
         if (cfg_en_i) begin
           tx_ready_o = 1'b1;
-        end else if (tx_valid_i) begin
-          NS            = START_BIT;
-          sampleData    = 1'b1;
-          reg_data_next = tx_data_i;
+          if (tx_valid_i) begin
+            NS            = START_BIT;
+            sampleData    = 1'b1;
+            reg_data_next = tx_data_i;
+          end
         end
       end
       START_BIT: begin

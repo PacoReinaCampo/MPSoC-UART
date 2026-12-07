@@ -9,8 +9,10 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-UART Verification                                       //
+//              Uvm PERIPHERAL UART Design Wrapper                            //
+//              UART Top-Level Loopback Wrapper                               //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,68 +39,47 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_design (
-  input             PCLK,
-  input             PRESETn,
-  input      [31:0] PADDR,
-  input             PWRITE,
-  input             PSEL,
-  input             PENABLE,
-  input      [31:0] PWDATA,
-  output reg [31:0] PRDATA,
-  output reg        PREADY,
-  output            PSLVERR
+import peripheral_apb4_pkg::*;
+
+module peripheral_design #(
+  parameter MEM_DEPTH = 64
+) (
+  input  logic                  pclk,
+  input  logic                  presetn,
+
+  input  logic [PADDR_SIZE-1:0] paddr,
+  input  logic [           2:0] pprot,
+  input  logic                  psel,
+  input  logic                  penable,
+  input  logic                  pwrite,
+  input  logic [PDATA_SIZE-1:0] pwdata,
+  input  logic [PSTRB_SIZE-1:0] pstrb,
+
+  output logic                  pready,
+  output logic [PDATA_SIZE-1:0] prdata,
+  output logic                  pslverr
 );
 
-  localparam IDLE     = 2'b00;
-  localparam W_ENABLE = 2'b01;
-  localparam R_ENABLE = 2'b10;
+  logic uart_tx_rx_loopback;
+  logic uart_event_o;
 
-  // Internal Signals
-  reg [31:0] memory [0:128];
+  peripheral_uart_apb4 #(
+    .APB_ADDR_WIDTH(12),
+    .APB_DATA_WIDTH(PDATA_SIZE)
+  ) dut_uart (
+    .CLK    (pclk),
+    .RSTN   (presetn),
+    .PADDR  (paddr[11:0]),
+    .PWDATA (pwdata),
+    .PWRITE (pwrite),
+    .PSEL   (psel),
+    .PENABLE(penable),
+    .PRDATA (prdata),
+    .PREADY (pready),
+    .PSLVERR(pslverr),
+    .rx_i   (uart_tx_rx_loopback),
+    .tx_o   (uart_tx_rx_loopback),
+    .event_o(uart_event_o)
+  );
 
-  reg [ 1:0] state;
-
-  assign PSLVERR = 1'b0;
-
-  always @(posedge PRESETn or posedge PCLK) begin
-    if (PRESETn == 0) begin
-      state  <= IDLE;
-      PRDATA <= 0;
-      PREADY <= 0;
-    end else begin
-      case (state)
-        IDLE: begin
-          if (PSEL & PENABLE) begin
-            if (PWRITE) begin
-              state <= W_ENABLE;
-            end else begin
-              state <= R_ENABLE;
-            end
-          end
-
-          PRDATA <= 0;
-        end
-        W_ENABLE: begin
-          if (PSEL & PENABLE && PWRITE) begin
-            memory[PADDR] <= PWDATA;
-            PREADY        <= 1;
-          end
-
-          state <= IDLE;
-        end
-        R_ENABLE: begin
-          if (PSEL & PENABLE && !PWRITE) begin
-            PRDATA <= memory[PADDR];
-            PREADY <= 1;
-          end
-
-          state <= IDLE;
-        end
-        default: begin
-          state <= IDLE;
-        end
-      endcase
-    end
-  end
-endmodule  // peripheral_design
+endmodule

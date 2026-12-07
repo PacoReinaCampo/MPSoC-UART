@@ -1,0 +1,29 @@
+application
+├── bfm
+│   ├── ahb4
+│   │   └── peripheral_design.sv
+│   ├── apb4
+│   │   └── peripheral_design.sv
+│   ├── axi4
+│   │   └── peripheral_design.sv
+│   ├── bb
+│   │   └── peripheral_design.sv
+│   ├── tl
+│   │   └── peripheral_design.sv
+│   └── wb
+│       └── peripheral_design.sv
+└── peripheral
+    ├── ahb4
+    │   └── peripheral_design.sv
+    ├── apb4
+    │   └── peripheral_design.sv
+    ├── axi4
+    │   └── peripheral_design.sv
+    ├── bb
+    │   └── peripheral_design.sv
+    ├── tl
+    │   └── peripheral_design.sv
+    └── wb
+        └── peripheral_design.sv
+
+14 directories, 12 files

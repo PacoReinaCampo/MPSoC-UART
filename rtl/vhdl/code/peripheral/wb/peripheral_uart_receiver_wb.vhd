@@ -157,7 +157,7 @@ begin
   break_error        <= to_stdlogic(unsigned(counter_b) = X"00");
   rcounter16_eq_7    <= to_stdlogic(unsigned(rcounter16) = to_unsigned(7, 4));
   rcounter16_eq_0    <= to_stdlogic(unsigned(rcounter16) = to_unsigned(0, 4));
-  rcounter16_minus_1 <= std_logic_vector(unsigned(rcounter16)-to_unsigned(1, 3));
+  rcounter16_minus_1 <= std_logic_vector(unsigned(rcounter16)-to_unsigned(1, 4));
 
   -- RX FIFO instance
   fifo_rx : peripheral_uart_rfifo_wb
@@ -284,6 +284,7 @@ begin
             rstate_o    <= sr_check_parity;
           when sr_check_parity =>
             -- rcounter equals 5
+            state := lcr(UART_LC_EP) & lcr(UART_LC_SP);
             case (state) is
               when "00" =>
                 -- no error if parity 1
@@ -337,7 +338,6 @@ begin
         end case;
       end if;
     end if;
-    state := lcr(UART_LC_EP) & lcr(UART_LC_SP);
   end process;
 
   rstate <= rstate_o;
@@ -365,27 +365,19 @@ begin
       when "0100" =>
         -- 7.5 bits
         toc_value <= std_logic_vector(to_unsigned(479, 10));
-      when "0001" =>
-      when "1000" =>
+      when "0001" | "1000" =>
         -- 8 bits
         toc_value <= std_logic_vector(to_unsigned(511, 10));
       when "1100" =>
         -- 8.5 bits
         toc_value <= std_logic_vector(to_unsigned(543, 10));
-      when "0010" =>
-      when "0101" =>
-      when "1001" =>
+      when "0010" | "0101" | "1001" =>
         -- 9 bits
         toc_value <= std_logic_vector(to_unsigned(575, 10));
-      when "0011" =>
-      when "0110" =>
-      when "1010" =>
-      when "1101" =>
+      when "0011" | "0110" | "1010" | "1101" =>
         -- 10 bits
         toc_value <= std_logic_vector(to_unsigned(639, 10));
-      when "0111" =>
-      when "1011" =>
-      when "1110" =>
+      when "0111" | "1011" | "1110" =>
         -- 11 bits
         toc_value <= std_logic_vector(to_unsigned(703, 10));
       when "1111" =>

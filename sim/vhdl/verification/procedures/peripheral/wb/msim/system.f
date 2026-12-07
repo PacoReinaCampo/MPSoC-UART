@@ -43,17 +43,19 @@
 ###################################################################################
 
 ../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
-../../../../../../../rtl/vhdl/code/pkg/peripheral/peripheral_uart_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/peripheral_uart_pkg.vhd
 ../../../../../../../rtl/vhdl/code/pkg/peripheral/wb/peripheral_wb_pkg.vhd
-
 ../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_raminfr_wb.vhd
-../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_wb.vhd
-../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_peripheral_bridge_wb.vhd
-../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_receiver_wb.vhd
-../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_regs_wb.vhd
-../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_rfifo_wb.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_sync_flops_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_rfifo_wb.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_tfifo_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_receiver_wb.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_transmitter_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_regs_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_bridge_wb.vhd
+../../../../../../../rtl/vhdl/code/peripheral/wb/peripheral_uart_wb.vhd
+../../../../../../../verification/procedures/application/peripheral/wb/peripheral_design.vhd
 
-../../../../../../../verification/procedures/library/peripheral/wb/peripheral_uart_testbench.vhd
+../../../../../../../verification/procedures/library/peripheral/wb/peripheral_model.vhd
+
+../../../../../../../verification/procedures/library/peripheral/wb/peripheral_testbench.vhd

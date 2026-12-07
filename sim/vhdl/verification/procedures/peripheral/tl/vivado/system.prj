@@ -43,7 +43,14 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/peripheral/tl/peripheral_tl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_fifo.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_interrupt.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_rx.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_tx.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_uart_tl.vhd
+vhdl2008 work ../../../../../../../verification/procedures/application/peripheral/tl/peripheral_design.vhd
 
-vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/main/peripheral_uart_tl.vhd
+vhdl2008 work ../../../../../../../verification/procedures/library/peripheral/tl/peripheral_model.vhd
 
-vhdl2008 work ../../../../../../../verification/procedures/library/peripheral/tl/peripheral_uart_testbench.vhd
+vhdl2008 work ../../../../../../../verification/procedures/library/peripheral/tl/peripheral_testbench.vhd
