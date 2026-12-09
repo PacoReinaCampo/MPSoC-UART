@@ -1,84 +1,117 @@
-###################################################################################
-##                                            __ _      _     _                  ##
-##                                           / _(_)    | |   | |                 ##
-##                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 ##
-##               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 ##
-##              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 ##
-##               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 ##
-##                  | |                                                          ##
-##                  |_|                                                          ##
-##                                                                               ##
-##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
-##                                                                               ##
-###################################################################################
-
-###################################################################################
-##                                                                               ##
-## Copyright (c) 2022-2023 by the author(s)                                      ##
-##                                                                               ##
-## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
-## of this software and associated documentation files (the "Software"), to deal ##
-## in the Software without restriction, including without limitation the rights  ##
-## to use, copy, modify, merge, publish, distribute, sublicense, and/or sell     ##
-## copies of the Software, and to permit persons to whom the Software is         ##
-## furnished to do so, subject to the following conditions:                      ##
-##                                                                               ##
-## The above copyright notice and this permission notice shall be included in    ##
-## all copies or substantial portions of the Software.                           ##
-##                                                                               ##
-## THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR    ##
-## IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,      ##
-## FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE   ##
-## AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER        ##
-## LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, ##
-## OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN     ##
-## THE SOFTWARE.                                                                 ##
-##                                                                               ##
-## ============================================================================= ##
-## Author(s):                                                                    ##
-##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
-##                                                                               ##
-###################################################################################
-
-import random
-
-from scalar import peripheral_scalar_adder as scalar_adder
-from scalar import peripheral_scalar_subtractor as scalar_subtractor
-from scalar import peripheral_scalar_multiplier as scalar_multiplier
-from scalar import peripheral_scalar_divider as scalar_divider
-
-def test_scalar_adder():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_adder.peripheral_scalar_adder(data_a_in, data_b_in) == data_a_in + data_b_in
-
-def test_scalar_subtractor():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_subtractor.peripheral_scalar_subtractor(data_a_in, data_b_in) == data_a_in - data_b_in
-
-def test_scalar_multiplier():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_multiplier.peripheral_scalar_multiplier(data_a_in, data_b_in) == data_a_in * data_b_in
-
-def test_scalar_divider():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_divider.peripheral_scalar_divider(data_a_in, data_b_in) == data_a_in / data_b_in
+#!/usr/bin/env python3
+"""32-bit BackBone slave model (BackBone requested filename) with pipelined address/data phases.
+"""
+import unittest
+from peripheral_design import UARTBus, BusAccessError, Register, bus_loopback_check
 
 
-test_scalar_adder()
-test_scalar_subtractor()
-test_scalar_multiplier()
-test_scalar_divider()
+class UARTBackBone(UARTBus):
+    def __init__(self, uart=None, base_addr=0x180):
+        super().__init__(uart, base_addr)
+        if base_addr + int(Register.ERRORS) + 3 >= 0x8000:
+            raise ValueError('BackBone register window exceeds 15-bit byte address')
+        self.data_high = 0
+        self.last_error = None
+
+    def _address(self, per_addr):
+        if not 0 <= per_addr < (1 << 14):
+            raise BusAccessError('Invalid 14-bit word address', decode=True)
+        address = per_addr << 1
+        return address, self.decode(address), (address - self.base_addr) & 2
+
+    def _peek_data(self):
+        # Inspect the FIFO head without consuming it during combinational reads.
+        return self.peek_word(self.base_addr + Register.DATA)
+
+    def evaluate(self, *, per_en=False, per_addr=0, per_we=0, puc_rst=False):
+        """Evaluate combinational PER_DOUT without changing model state."""
+        if puc_rst or not per_en or per_we:
+            return 0
+        try:
+            address, reg, high = self._address(per_addr)
+        except BusAccessError:
+            return 0
+        if reg == Register.DATA:
+            return self.data_high if high else self._peek_data() & 0xFFFF
+        return (self.uart.read_reg(reg) >> (8 * high)) & 0xFFFF
+
+    def tick(self, *, per_en=False, per_addr=0, per_din=0, per_we=0,
+             puc_rst=False, rx=1):
+        if puc_rst:
+            self.reset_core()
+            self.data_high = 0
+            self.last_error = None
+        out = dict(per_dout=self.evaluate(per_en=per_en, per_addr=per_addr,
+                                         per_we=per_we, puc_rst=puc_rst),
+                   tx=self.tx, irq=self.irq)
+        if puc_rst:
+            return out
+        self.last_error = None
+        if per_en:
+            try:
+                address, reg, high = self._address(per_addr)
+                if not 0 <= per_we <= 3 or not 0 <= per_din <= 0xFFFF:
+                    raise BusAccessError('Invalid BackBone data or byte enable')
+                if per_we:
+                    self.write_word(address, per_din << (8 * high), per_we << high)
+                elif reg == Register.DATA and not high:
+                    self.data_high = self.uart.read_reg(reg) >> 16
+            except BusAccessError as exc:
+                # Unmapped accesses belong to another peripheral, not this one.
+                if not exc.decode:
+                    self.last_error = str(exc)
+        self.uart.tick(rx)
+        return out
+
+
+class BackBoneTests(unittest.TestCase):
+    def setUp(self):
+        self.bus = UARTBackBone()
+
+    def address(self, offset):
+        return (self.bus.base_addr + offset) >> 1
+
+    def write(self, addr, data):
+        self.bus.tick(per_en=True, per_addr=self.address(addr),
+                      per_din=data & 0xFFFF, per_we=3)
+        self.assertIsNone(self.bus.last_error)
+        self.bus.tick(per_en=True, per_addr=self.address(addr + 2),
+                      per_din=data >> 16, per_we=3)
+        self.assertIsNone(self.bus.last_error)
+
+    def read(self, addr):
+        low = self.bus.tick(per_en=True, per_addr=self.address(addr))['per_dout']
+        high = self.bus.tick(per_en=True, per_addr=self.address(addr + 2))['per_dout']
+        return low | high << 16
+
+    def test_loopback(self):
+        bus_loopback_check(self.bus, self.write, self.read, self.bus.tick)
+
+    def test_decode_strobes_reset(self):
+        b = self.bus
+        b.tick(per_en=True, per_addr=self.address(8), per_din=7, per_we=1)
+        self.assertEqual(self.read(8), 7)
+        self.assertEqual(b.evaluate(per_en=True, per_addr=self.address(8), per_we=1), 0)
+        self.assertEqual(b.evaluate(per_en=True, per_addr=0), 0)
+        self.assertEqual(b.evaluate(per_addr=self.address(8)), 0)
+        b.tick(per_en=True, per_addr=self.address(4), per_din=1, per_we=3)
+        self.assertIsNotNone(b.last_error)
+        b.tick(puc_rst=True)
+        self.assertEqual(self.read(8), 3)
+
+    def test_read_side_effect(self):
+        from peripheral_design import ReceivedWord
+        b = self.bus
+        b.uart._rx_fifo.extend((ReceivedWord(0x12), ReceivedWord(0x34)))
+        for _ in range(3):
+            self.assertEqual(b.evaluate(per_en=True, per_addr=self.address(0)), 0x12)
+        self.assertEqual(b.uart.rx_level, 2)
+        self.assertEqual(b.tick(per_en=True, per_addr=self.address(0))['per_dout'], 0x12)
+        for _ in range(3):
+            self.assertEqual(b.tick(per_en=True, per_addr=self.address(2))['per_dout'], 0x8000)
+        self.assertEqual(b.uart.rx_level, 1)
+        self.assertEqual(self.read(0), 0x80000034)
+
+
+if __name__ == '__main__':
+    unittest.main()

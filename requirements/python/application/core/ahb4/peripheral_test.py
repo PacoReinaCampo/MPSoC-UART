@@ -1,84 +1,112 @@
-###################################################################################
-##                                            __ _      _     _                  ##
-##                                           / _(_)    | |   | |                 ##
-##                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 ##
-##               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 ##
-##              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 ##
-##               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 ##
-##                  | |                                                          ##
-##                  |_|                                                          ##
-##                                                                               ##
-##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
-##                                                                               ##
-###################################################################################
+#!/usr/bin/env python3
+"""32-bit AHB-Lite UART slave model (AHB4 requested filename) with pipelined address/data phases.
+"""
+import unittest
+from peripheral_design import UARTBus, BusAccessError, Register, bus_loopback_check
 
-###################################################################################
-##                                                                               ##
-## Copyright (c) 2022-2023 by the author(s)                                      ##
-##                                                                               ##
-## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
-## of this software and associated documentation files (the "Software"), to deal ##
-## in the Software without restriction, including without limitation the rights  ##
-## to use, copy, modify, merge, publish, distribute, sublicense, and/or sell     ##
-## copies of the Software, and to permit persons to whom the Software is         ##
-## furnished to do so, subject to the following conditions:                      ##
-##                                                                               ##
-## The above copyright notice and this permission notice shall be included in    ##
-## all copies or substantial portions of the Software.                           ##
-##                                                                               ##
-## THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR    ##
-## IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,      ##
-## FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE   ##
-## AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER        ##
-## LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, ##
-## OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN     ##
-## THE SOFTWARE.                                                                 ##
-##                                                                               ##
-## ============================================================================= ##
-## Author(s):                                                                    ##
-##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
-##                                                                               ##
-###################################################################################
-
-import random
-
-from scalar import peripheral_scalar_adder as scalar_adder
-from scalar import peripheral_scalar_subtractor as scalar_subtractor
-from scalar import peripheral_scalar_multiplier as scalar_multiplier
-from scalar import peripheral_scalar_divider as scalar_divider
-
-def test_scalar_adder():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_adder.peripheral_scalar_adder(data_a_in, data_b_in) == data_a_in + data_b_in
-
-def test_scalar_subtractor():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_subtractor.peripheral_scalar_subtractor(data_a_in, data_b_in) == data_a_in - data_b_in
-
-def test_scalar_multiplier():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_multiplier.peripheral_scalar_multiplier(data_a_in, data_b_in) == data_a_in * data_b_in
-
-def test_scalar_divider():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_divider.peripheral_scalar_divider(data_a_in, data_b_in) == data_a_in / data_b_in
+IDLE, BUSY, NONSEQ, SEQ = 0, 1, 2, 3
+OKAY, ERROR = 0, 1
 
 
-test_scalar_adder()
-test_scalar_subtractor()
-test_scalar_multiplier()
-test_scalar_divider()
+class UARTAHB4(UARTBus):
+    def __init__(self, uart=None, base_addr=0, wait_states=0):
+        super().__init__(uart, base_addr)
+        if not isinstance(wait_states, int) or wait_states < 0:
+            raise ValueError('Invalid wait state count')
+        self.wait_states = wait_states
+        self.pending = None
+        self.error_phase = False
+
+    def tick(self, *, hsel=False, haddr=0, htrans=IDLE, hwrite=False, hsize=2,
+             hburst=0, hprot=0, hmastlock=False, hwdata=0, hready=None,
+             hresetn=True, rx=1):
+        if not hresetn:
+            self.pending = None
+            self.error_phase = False
+            self.reset_core()
+        out = dict(hreadyout=True, hresp=OKAY, hrdata=0, tx=self.tx, irq=self.irq)
+        if not hresetn:
+            return out
+        p = self.pending
+        if p is not None:
+            if self.error_phase:
+                out['hresp'] = ERROR
+            elif p['wait']:
+                out['hreadyout'] = False
+                p['wait'] -= 1
+            else:
+                # Peek readiness before committing any FIFO or register effect.
+                try:
+                    lanes = self.lanes(p['addr'], p['size'])
+                    self.decode(p['addr'])
+                    if p['write']:
+                        # AHB has no byte strobes; HSIZE/HADDR select lanes.
+                        # Commit only when the global data phase can finish.
+                        if hready is not False:
+                            self.write_word(p['addr'], hwdata, lanes)
+                    else:
+                        out['hrdata'] = self.peek_word(p['addr'], lanes)
+                        if hready is not False:
+                            self.read_word(p['addr'], lanes)
+                except BusAccessError:
+                    out.update(hreadyout=False, hresp=ERROR)
+                    self.error_phase = True
+        complete = out['hreadyout'] and hready is not False
+        if complete:
+            self.pending = None
+            self.error_phase = False
+            if hsel and htrans in (NONSEQ, SEQ):
+                self.pending = dict(addr=haddr, size=hsize, write=hwrite,
+                                    wait=self.wait_states)
+        self.uart.tick(rx)
+        return out
+
+
+class AHB4Tests(unittest.TestCase):
+    def setUp(self):
+        self.bus = UARTAHB4(wait_states=2)
+
+    def transfer(self, addr, data=None, size=2):
+        self.bus.tick(hsel=True, htrans=NONSEQ, haddr=addr,
+                      hwrite=data is not None, hsize=size)
+        while True:
+            o = self.bus.tick(hwdata=data or 0)
+            if o['hreadyout']:
+                return o
+
+    def write(self, addr, data):
+        self.assertEqual(self.transfer(addr, data)['hresp'], OKAY)
+
+    def read(self, addr):
+        o = self.transfer(addr)
+        self.assertEqual(o['hresp'], OKAY)
+        return o['hrdata']
+
+    def test_loopback(self):
+        bus_loopback_check(self.bus, self.write, self.read, self.bus.tick)
+
+    def test_pipeline(self):
+        b = UARTAHB4()
+        b.tick(hsel=True, htrans=NONSEQ, haddr=8, hwrite=True)
+        b.tick(hsel=True, htrans=SEQ, haddr=8, hwdata=7)
+        self.assertEqual(b.tick()['hrdata'], 7)
+        b.tick(hsel=True, htrans=BUSY, haddr=0, hwrite=True)
+        b.tick(hwdata=99)
+        self.assertTrue(b.uart.tx_idle)
+
+    def test_wait_and_error(self):
+        self.bus.tick(hsel=True, htrans=NONSEQ, haddr=4, hwrite=True)
+        for _ in range(2):
+            self.assertFalse(self.bus.tick(hwdata=1)['hreadyout'])
+        o = self.bus.tick(hwdata=1)
+        self.assertEqual((o['hreadyout'], o['hresp']), (False, ERROR))
+        o = self.bus.tick()
+        self.assertEqual((o['hreadyout'], o['hresp']), (True, ERROR))
+        self.assertEqual(self.transfer(8, 7, 0)['hresp'], OKAY)
+        self.assertEqual(self.read(8), 7)
+        self.bus.tick(hresetn=False)
+        self.assertEqual(self.read(8), 3)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,84 +1,94 @@
-###################################################################################
-##                                            __ _      _     _                  ##
-##                                           / _(_)    | |   | |                 ##
-##                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 ##
-##               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 ##
-##              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 ##
-##               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 ##
-##                  | |                                                          ##
-##                  |_|                                                          ##
-##                                                                               ##
-##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
-##                                                                               ##
-###################################################################################
-
-###################################################################################
-##                                                                               ##
-## Copyright (c) 2022-2023 by the author(s)                                      ##
-##                                                                               ##
-## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
-## of this software and associated documentation files (the "Software"), to deal ##
-## in the Software without restriction, including without limitation the rights  ##
-## to use, copy, modify, merge, publish, distribute, sublicense, and/or sell     ##
-## copies of the Software, and to permit persons to whom the Software is         ##
-## furnished to do so, subject to the following conditions:                      ##
-##                                                                               ##
-## The above copyright notice and this permission notice shall be included in    ##
-## all copies or substantial portions of the Software.                           ##
-##                                                                               ##
-## THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR    ##
-## IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,      ##
-## FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE   ##
-## AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER        ##
-## LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, ##
-## OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN     ##
-## THE SOFTWARE.                                                                 ##
-##                                                                               ##
-## ============================================================================= ##
-## Author(s):                                                                    ##
-##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
-##                                                                               ##
-###################################################################################
-
-import random
-
-from scalar import peripheral_scalar_adder as scalar_adder
-from scalar import peripheral_scalar_subtractor as scalar_subtractor
-from scalar import peripheral_scalar_multiplier as scalar_multiplier
-from scalar import peripheral_scalar_divider as scalar_divider
-
-def test_scalar_adder():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_adder.peripheral_scalar_adder(data_a_in, data_b_in) == data_a_in + data_b_in
-
-def test_scalar_subtractor():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_subtractor.peripheral_scalar_subtractor(data_a_in, data_b_in) == data_a_in - data_b_in
-
-def test_scalar_multiplier():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_multiplier.peripheral_scalar_multiplier(data_a_in, data_b_in) == data_a_in * data_b_in
-
-def test_scalar_divider():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_divider.peripheral_scalar_divider(data_a_in, data_b_in) == data_a_in / data_b_in
+#!/usr/bin/env python3
+"""32-bit APB-Lite UART slave model (APB4 requested filename) with pipelined address/data phases.
+"""
+import unittest
+from peripheral_design import UARTBus, BusAccessError, Register, bus_loopback_check
 
 
-test_scalar_adder()
-test_scalar_subtractor()
-test_scalar_multiplier()
-test_scalar_divider()
+class UARTAPB4(UARTBus):
+    def __init__(self, uart=None, base_addr=0, wait_states=0):
+        super().__init__(uart, base_addr)
+        if not isinstance(wait_states, int) or wait_states < 0:
+            raise ValueError('Invalid wait state count')
+        self.wait_states = wait_states
+        self.pending = None
+
+    def tick(self, *, psel=False, penable=False, paddr=0, pwrite=False,
+             pwdata=0, pstrb=0, pprot=0, presetn=True, rx=1):
+        if not presetn:
+            self.pending = None
+            self.reset_core()
+        out = dict(pready=False, prdata=0, pslverr=False, tx=self.tx, irq=self.irq)
+        if not presetn:
+            return out
+        if not psel:
+            self.pending = None
+        elif not penable:
+            self.pending = (paddr, pwrite, pwdata, pstrb, pprot, self.wait_states)
+        elif self.pending is not None:
+            a, w, d, s, prot, wait = self.pending
+            if wait:
+                self.pending = (a, w, d, s, prot, wait - 1)
+            else:
+                out['pready'] = True
+                try:
+                    if (a, w, d, s, prot) != (paddr, pwrite, pwdata, pstrb, pprot):
+                        raise BusAccessError('APB controls changed during access')
+                    self.lanes(a, 2)
+                    if w:
+                        self.write_word(a, d, s)
+                    else:
+                        if s:
+                            raise BusAccessError('PSTRB must be zero on reads')
+                        out['prdata'] = self.read_word(a)
+                except BusAccessError:
+                    out['pslverr'] = True
+                self.pending = None
+        self.uart.tick(rx)
+        return out
+
+
+class APB4Tests(unittest.TestCase):
+    def setUp(self):
+        self.bus = UARTAPB4(wait_states=2)
+
+    def transfer(self, addr, data=None, strobe=15):
+        kw = dict(psel=True, paddr=addr, pwrite=data is not None,
+                  pwdata=data or 0, pstrb=strobe if data is not None else 0)
+        self.bus.tick(**kw)
+        for _ in range(2):
+            self.assertFalse(self.bus.tick(penable=True, **kw)['pready'])
+        o = self.bus.tick(penable=True, **kw)
+        self.assertTrue(o['pready'])
+        return o
+
+    def write(self, addr, data):
+        self.assertFalse(self.transfer(addr, data)['pslverr'])
+
+    def read(self, addr):
+        o = self.transfer(addr)
+        self.assertFalse(o['pslverr'])
+        return o['prdata']
+
+    def test_loopback(self):
+        bus_loopback_check(self.bus, self.write, self.read, self.bus.tick)
+
+    def test_strobes_errors_reset(self):
+        self.assertFalse(self.transfer(8, 7, 1)['pslverr'])
+        self.assertEqual(self.read(8), 7)
+        self.assertFalse(self.transfer(8, 0, 0)['pslverr'])
+        self.assertEqual(self.read(8), 7)
+        for a in (4, 0x100, 9):
+            self.assertTrue(self.transfer(a, 1)['pslverr'])
+        self.bus.tick(presetn=False)
+        self.assertEqual(self.read(8), 3)
+
+    def test_setup_no_side_effect(self):
+        self.bus.tick(psel=True, paddr=8, pwrite=True, pwdata=7, pstrb=15)
+        self.assertEqual(self.bus.uart.read_reg(8), 3)
+        self.bus.tick()
+        self.assertEqual(self.bus.uart.read_reg(8), 3)
+
+
+if __name__ == '__main__':
+    unittest.main()

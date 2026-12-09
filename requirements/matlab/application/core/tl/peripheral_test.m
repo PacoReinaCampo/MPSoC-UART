@@ -1,53 +1,90 @@
-###################################################################################
-##                                            __ _      _     _                  ##
-##                                           / _(_)    | |   | |                 ##
-##                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 ##
-##               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 ##
-##              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 ##
-##               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 ##
-##                  | |                                                          ##
-##                  |_|                                                          ##
-##                                                                               ##
-##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
-##                                                                               ##
-###################################################################################
-
-###################################################################################
-##                                                                               ##
-## Copyright (c) 2020-2024 by the author(s)                                      ##
-##                                                                               ##
-## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
-## of this software and associated documentation files (the "Software"), to deal ##
-## in the Software without restriction, including without limitation the rights  ##
-## to use, copy, modify, merge, publish, distribute, sublicense, and/or sell     ##
-## copies of the Software, and to permit persons to whom the Software is         ##
-## furnished to do so, subject to the following conditions:                      ##
-##                                                                               ##
-## The above copyright notice and this permission notice shall be included in    ##
-## all copies or substantial portions of the Software.                           ##
-##                                                                               ##
-## THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR    ##
-## IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,      ##
-## FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE   ##
-## AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER        ##
-## LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, ##
-## OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN     ##
-## THE SOFTWARE.                                                                 ##
-##                                                                               ##
-## ============================================================================= ##
-## Author(s):                                                                    ##
-##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
-##                                                                               ##
-###################################################################################
-
-# Package
-addpath(genpath('../../../library/core/tl'));
-  
-# Signals
-DATA_A_IN = rand(1);
-DATA_B_IN = rand(1);
-
-# DUT
-assert(peripheral_design(DATA_A_IN, DATA_B_IN), DATA_A_IN + DATA_B_IN);
+classdef peripheral_uart_tl < peripheral_design
+    properties (Constant)
+        ADDRESS_BITS=32; DATA_BITS=32; MASK_BITS=4;
+        PUT_FULL_DATA=0; PUT_PARTIAL_DATA=1; GET=4;
+        ACCESS_ACK=0; ACCESS_ACK_DATA=1;
+    end
+    properties (SetAccess=private)
+        source_width
+    end
+    properties (Access=private)
+        response=[]
+    end
+    methods
+        function obj=peripheral_uart_tl(config,base_addr,source_width)
+            if nargin<1, config=struct(); end
+            if nargin<2, base_addr=0; end
+            if nargin<3, source_width=4; end
+            obj@peripheral_design(config,base_addr);
+            validateattributes(source_width,{'numeric'},{'scalar','integer','>=',1,'<=',32});
+            obj.source_width=source_width;
+        end
+        function o=tick(obj,varargin)
+            s=obj.inputs(struct('a_valid',false,'a_opcode',4,'a_param',0,'a_size',2, ...
+                'a_source',0,'a_address',0,'a_mask',15,'a_data',0,'a_corrupt',false, ...
+                'd_ready',false,'reset',false,'rx',1),varargin{:});
+            if s.reset, obj.response=[]; obj.reset_core(); end
+            o=struct('a_ready',~s.reset && isempty(obj.response),'d_valid',~isempty(obj.response), ...
+                'd_opcode',0,'d_param',0,'d_size',0,'d_source',0,'d_sink',0, ...
+                'd_denied',false,'d_data',uint32(0),'d_corrupt',false,'tx',obj.tx,'irq',obj.irq);
+            if ~isempty(obj.response)
+                names=fieldnames(obj.response);
+                for k=1:numel(names), n=names{k}; o.(n)=obj.response.(n); end
+            end
+            if s.reset, return; end
+            if o.d_valid && s.d_ready, obj.response=[]; end
+            if s.a_valid && o.a_ready
+                d=uint32(0); denied=false; get=s.a_opcode==obj.GET;
+                try
+                    m=obj.lanes(s.a_address,s.a_size); obj.byte_mask(s.a_mask);
+                    assert(s.a_param==0 && ~s.a_corrupt && s.a_source>=0 && ...
+                        s.a_source<2^obj.source_width && s.a_source==floor(s.a_source), ...
+                        'UART:Access','Invalid TileLink request');
+                    if any(s.a_opcode==[obj.GET obj.PUT_FULL_DATA])
+                        assert(s.a_mask==m,'UART:Access','Invalid full-transfer mask');
+                    elseif s.a_opcode==obj.PUT_PARTIAL_DATA
+                        assert(bitand(uint32(s.a_mask),bitcmp(m))==0,'UART:Access','Partial mask outside transfer lanes');
+                    else, error('UART:Access','Unsupported TL-UL opcode'); end
+                    if get, d=obj.read_word(s.a_address,m);
+                    else, obj.write_word(s.a_address,s.a_data,s.a_mask); end
+                catch exc
+                    if ~obj.is_bus_error(exc), rethrow(exc); end
+                    denied=true;
+                end
+                % Hold D payload until the receiver accepts it.
+                obj.response=struct('d_opcode',double(get),'d_size',s.a_size,'d_source',s.a_source, ...
+                    'd_denied',denied,'d_data',d,'d_corrupt',denied && get);
+            end
+            tick@peripheral_design(obj,s.rx);
+        end
+        function o=transfer(obj,offset,data,opcode,size_code,mask)
+            if nargin<3, data=[]; end
+            if nargin<4, opcode=obj.PUT_FULL_DATA; if isempty(data), opcode=obj.GET; end, end
+            if nargin<5, size_code=2; end
+            if nargin<6, mask=15; end
+            if isempty(data), data=0; end
+            r=obj.tick('a_valid',true,'a_address',obj.base_addr+offset,'a_data',data, ...
+                'a_opcode',opcode,'a_size',size_code,'a_mask',mask);
+            assert(r.a_ready,'UART:Busy','TileLink request not accepted');
+            o=obj.tick('d_ready',true); assert(o.d_valid,'UART:Timeout','Missing TileLink response');
+        end
+        function write(obj,offset,data)
+            o=obj.transfer(offset,data); assert(~o.d_denied,'UART:Access','TileLink write failed');
+        end
+        function data=read(obj,offset)
+            o=obj.transfer(offset); assert(~o.d_denied,'UART:Access','TileLink read failed'); data=o.d_data;
+        end
+    end
+    methods (Static)
+        function self_test()
+            b=peripheral_uart_tl(struct('clock_hz',1000000,'baud_rate',100000),256);
+            b.bus_loopback_check(b,@(a,d)b.write(a,d),@(a)b.read(a));
+            o=b.transfer(4,1); assert(o.d_denied);
+            o=b.transfer(8,7,b.PUT_PARTIAL_DATA,2,1); assert(~o.d_denied && b.read(8)==7);
+            b.tick('a_valid',true,'a_address',264,'a_source',11);
+            a=b.tick(); c=b.tick('a_valid',true); assert(a.d_valid && ~a.a_ready && a.d_source==11 && isequal(a,c));
+            b.tick('d_ready',true); b.tick('reset',true); assert(b.read(8)==3);
+            fprintf('peripheral_uart_tl: loopback, mask, denial and backpressure passed.\n');
+        end
+    end
+end

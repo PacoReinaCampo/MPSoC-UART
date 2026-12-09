@@ -1,0 +1,641 @@
+module peripheral_uart_bb #(
+    parameter int CLOCK_HZ = 50000000,
+    parameter int DEFAULT_BAUD = 115200,
+    parameter int TX_DEPTH = 16,
+    parameter int RX_DEPTH = 16,
+    parameter int DEFAULT_FRAME = 8,
+    parameter logic [31:0] BASE_ADDR = 32'h00000180
+) (
+    input logic mclk,
+    input logic puc_rst,
+    input logic uart_rx,
+    output logic uart_tx,
+    output logic irq,
+    input logic [13:0] per_addr,
+    input logic per_en,
+    input logic [1:0] per_we,
+    input logic [15:0] per_din,
+    output logic [15:0] per_dout
+);
+    typedef logic [31:0] word_t;
+    localparam word_t BASE_MAX = 32'hFFFFFFDC;
+    localparam int REG_DATA = 0;
+    localparam int REG_STATUS = 4;
+    localparam int REG_CONTROL = 8;
+    localparam int REG_BAUD = 12;
+    localparam int REG_FRAME = 16;
+    localparam int REG_IRQ_ENABLE = 20;
+    localparam int REG_IRQ_STATUS = 24;
+    localparam int REG_FIFO_LEVEL = 28;
+    localparam int REG_ERRORS = 32;
+    localparam int RESP_OKAY = 0;
+    localparam int RESP_SLVERR = 2;
+    localparam int RESP_DECERR = 3;
+    localparam int RX_IDLE = 0;
+    localparam int RX_START = 1;
+    localparam int RX_DATA = 2;
+    localparam int RX_PARITY = 3;
+    localparam int RX_STOP = 4;
+    localparam int RX_WAIT_HIGH = 5;
+    localparam int BB_DATA_WIDTH = 16;
+    localparam int BB_ADDRESS_WIDTH = 14;
+    localparam int SIZE_BYTE = 0;
+    localparam int SIZE_HALFWORD = 1;
+    localparam int SIZE_WORD = 2;
+    localparam int REGISTER_WIDTH = 32;
+    localparam int REGISTER_COUNT = 9;
+    localparam int BUS_BYTE_LANES = 2;
+    localparam int BUS_DATA_WIDTH = 16;
+    localparam int BUS_ADDR_WIDTH = 14;
+    // Byte offsets are relative to BASE_ADDR; the register layout is little-endian.
+    typedef struct packed {
+        logic [TX_DEPTH-1:0][31:0] tx_fifo;
+        logic [RX_DEPTH-1:0][31:0] rx_fifo;
+        logic signed [31:0] control;
+        logic signed [31:0] baud;
+        logic signed [31:0] frame;
+        logic signed [31:0] irq_enable;
+        logic signed [31:0] errors;
+        logic signed [31:0] tr;
+        logic signed [31:0] tw;
+        logic signed [31:0] tc;
+        logic signed [31:0] rr;
+        logic signed [31:0] rw;
+        logic signed [31:0] rc;
+        logic signed [31:0] tx_line;
+        logic signed [31:0] tx_busy;
+        logic signed [31:0] tx_phase;
+        logic signed [31:0] tx_frame;
+        logic signed [31:0] tx_length;
+        logic signed [31:0] tx_index;
+        logic signed [31:0] rx_state;
+        logic signed [31:0] rx_phase;
+        logic signed [31:0] rx_data;
+        logic signed [31:0] rx_index;
+        logic signed [31:0] rx_stops;
+        logic signed [31:0] rx_pe;
+        logic signed [31:0] rx_fe;
+        logic signed [31:0] data_high;
+    } state_t;
+    typedef struct packed { word_t data; int err; } result_t;
+
+    function automatic word_t word(input int n);
+        return word_t'(n);
+    endfunction
+    function automatic int uint_small(input word_t v);
+        return int'(v);
+    endfunction
+    function automatic word_t shl(input word_t v, input int n);
+        return v << n;
+    endfunction
+    function automatic int pow2(input int n);
+        return 32'd1 << n;
+    endfunction
+    function automatic int field(input word_t v, input int lo, input int width);
+        return int'((v >> lo) & ((32'h1 << width)-1));
+    endfunction
+    function automatic int bitval(input int n, input int k);
+        return (n >> k) & 1;
+    endfunction
+    function automatic bit has(input int n, input int k);
+        return bitval(n,k) == 1;
+    endfunction
+    function automatic int iand(input int a,b);
+        return a & b;
+    endfunction
+    function automatic int ior(input int a,b);
+        return a | b;
+    endfunction
+
+    function automatic int decode(input word_t addr);
+        word_t delta;
+        if ((addr < BASE_ADDR)) begin
+            return (-1);
+        end
+        delta = (addr - BASE_ADDR);
+        if ((delta > word(35))) begin
+            return (-1);
+        end
+        return ((uint_small(delta) / 4) * 4);
+    endfunction
+
+    function automatic int lanes(input word_t addr, input int size);
+        int lo;
+        int n;
+        if (((size < 0) || (size > 2))) begin
+            return 0;
+        end
+        lo = field(addr, 0, 2);
+        n = pow2(size);
+        if ((iand(lo, (n - 1)) != 0)) begin
+            return 0;
+        end
+        return ((pow2(n) - 1) * pow2(lo));
+    endfunction
+
+    function automatic word_t byte_mask(input int m);
+        word_t v;
+        v = word(0);
+        for (int k = 0; k < 4; k++) begin
+            if (has(m, k)) begin
+                v = (v | shl(word(255), (8 * k)));
+            end
+        end
+        return v;
+    endfunction
+
+    function automatic int parity_bit(input int data, input int width, input int mode);
+        int p;
+        p = 0;
+        for (int k = 0; k < 9; k++) begin
+            if ((k < width)) begin
+                p = ((p + bitval(data, k)) % 2);
+            end
+        end
+        if ((mode == 2)) begin
+            p = (1 - p);
+        end
+        return p;
+    endfunction
+
+    function automatic int next_ptr(input int p, input int depth);
+        if ((p == (depth - 1))) begin
+            return 0;
+        end
+        return (p + 1);
+    endfunction
+
+    function automatic int status_value(input state_t s);
+        int v;
+        v = 0;
+        if ((s.rc > 0)) begin
+            v = (v + 1);
+        end
+        if ((s.tc < TX_DEPTH)) begin
+            v = (v + 2);
+        end
+        if ((s.tc == 0)) begin
+            v = (v + 4);
+        end
+        if ((s.tx_busy == 1)) begin
+            v = (v + 8);
+        end
+        if (((s.rx_state != RX_IDLE) && (s.rx_state != RX_WAIT_HIGH))) begin
+            v = (v + 16);
+        end
+        if ((s.rc == RX_DEPTH)) begin
+            v = (v + 32);
+        end
+        if ((s.errors != 0)) begin
+            v = (v + 64);
+        end
+        if (((s.tc == 0) && (s.tx_busy == 0))) begin
+            v = (v + 128);
+        end
+        return v;
+    endfunction
+
+    function automatic int irq_value(input state_t s);
+        int v;
+        v = 0;
+        if ((s.rc > 0)) begin
+            v = (v + 1);
+        end
+        if ((s.tc == 0)) begin
+            v = (v + 2);
+        end
+        if (((s.tc == 0) && (s.tx_busy == 0))) begin
+            v = (v + 4);
+        end
+        if ((s.errors != 0)) begin
+            v = (v + 8);
+        end
+        return v;
+    endfunction
+
+    function automatic word_t peek_reg(input state_t s, input int offset);
+        if ((offset == REG_DATA)) begin
+            if ((s.rc > 0)) begin
+                return s.rx_fifo[s.rr];
+            end
+            return word(0);
+        end
+        if ((offset == REG_STATUS)) begin
+            return word(status_value(s));
+        end
+        if ((offset == REG_CONTROL)) begin
+            return word(s.control);
+        end
+        if ((offset == REG_BAUD)) begin
+            return word(s.baud);
+        end
+        if ((offset == REG_FRAME)) begin
+            return word(s.frame);
+        end
+        if ((offset == REG_IRQ_ENABLE)) begin
+            return word(s.irq_enable);
+        end
+        if ((offset == REG_IRQ_STATUS)) begin
+            return word(irq_value(s));
+        end
+        if ((offset == REG_FIFO_LEVEL)) begin
+            return (word(s.tc) | shl(word(s.rc), 16));
+        end
+        if ((offset == REG_ERRORS)) begin
+            return word(s.errors);
+        end
+        return word(0);
+    endfunction
+
+    task automatic abort_tx(inout state_t s);
+        s.tx_line = 1;
+        s.tx_busy = 0;
+        s.tx_phase = 0;
+        s.tx_index = 0;
+        s.tx_length = 0;
+        s.tx_frame = 0;
+    endtask
+
+    task automatic abort_rx(inout state_t s);
+        s.rx_state = RX_IDLE;
+        s.rx_phase = 0;
+        s.rx_data = 0;
+        s.rx_index = 0;
+        s.rx_stops = 0;
+        s.rx_pe = 0;
+        s.rx_fe = 0;
+    endtask
+
+    task automatic access_reg(inout state_t s, input word_t addr, input int wr, input word_t data, input int mask, out result_t result);
+        int offset;
+        word_t value;
+        word_t m;
+        int width;
+        int parity;
+        // Decode before applying any side effect. Reads pop DATA exactly once.
+        result.data = word(0);
+        result.err = RESP_OKAY;
+        offset = decode(addr);
+        if ((offset < 0)) begin
+            result.err = RESP_DECERR;
+            return;
+        end
+        m = byte_mask(mask);
+        if ((wr == 0)) begin
+            result.data = (peek_reg(s, offset) & m);
+            if (((offset == REG_DATA) && (s.rc > 0))) begin
+                s.rr = next_ptr(s.rr, RX_DEPTH);
+                s.rc = (s.rc - 1);
+            end
+            return;
+        end
+        if ((mask == 0)) begin
+            return;
+        end
+        if ((offset == REG_DATA)) begin
+            width = (s.frame % 16);
+            if ((has(mask, 0) || ((width == 9) && has(mask, 1)))) begin
+                if ((s.tc == TX_DEPTH)) begin
+                    s.errors = ior(s.errors, 8);
+                end else begin
+                    s.tx_fifo[s.tw] = field((data & m), 0, width);
+                    s.tw = next_ptr(s.tw, TX_DEPTH);
+                    s.tc = (s.tc + 1);
+                end
+            end
+            return;
+        end
+        if ((offset == REG_ERRORS)) begin
+            s.errors = iand(s.errors, (15 - field((data & m), 0, 4)));
+            return;
+        end
+        if (((offset == REG_STATUS) || (offset == REG_IRQ_STATUS) || (offset == REG_FIFO_LEVEL))) begin
+            result.err = RESP_SLVERR;
+            return;
+        end
+        value = ((peek_reg(s, offset) & (~m)) | (data & m));
+        if ((offset == REG_CONTROL)) begin
+            if ((value > word(7))) begin
+                result.err = RESP_SLVERR;
+                return;
+            end
+            s.control = uint_small(value);
+            if ((!has(s.control, 0))) begin
+                abort_tx(s);
+            end
+            if ((!has(s.control, 1))) begin
+                abort_rx(s);
+            end
+        end
+        if ((offset == REG_IRQ_ENABLE)) begin
+            s.irq_enable = field(value, 0, 4);
+        end
+        if (((offset == REG_BAUD) || (offset == REG_FRAME))) begin
+            if (((s.tx_busy == 1) || (s.tc != 0) || (s.rx_state != RX_IDLE) || (s.rc != 0))) begin
+                result.err = RESP_SLVERR;
+                return;
+            end
+            if ((offset == REG_BAUD)) begin
+                if (((value == word(0)) || (value > word((CLOCK_HZ / 8))))) begin
+                    result.err = RESP_SLVERR;
+                    return;
+                end
+                s.baud = uint_small(value);
+            end else begin
+                width = field(value, 0, 4);
+                parity = field(value, 4, 2);
+                if (((value > word(127)) || (width < 5) || (width > 9) || (parity == 3))) begin
+                    result.err = RESP_SLVERR;
+                    return;
+                end
+                s.frame = uint_small(value);
+            end
+            abort_tx(s);
+            abort_rx(s);
+        end
+    endtask
+
+    task automatic start_tx(inout state_t s);
+        int data;
+        int width;
+        int mode;
+        int stops;
+        data = s.tx_fifo[s.tr];
+        s.tr = next_ptr(s.tr, TX_DEPTH);
+        s.tc = (s.tc - 1);
+        width = (s.frame % 16);
+        mode = ((s.frame / 16) % 4);
+        stops = (1 + bitval(s.frame, 6));
+        s.tx_frame = (2 * data);
+        s.tx_length = (1 + width);
+        if ((mode != 0)) begin
+            s.tx_frame = (s.tx_frame + (parity_bit(data, width, mode) * pow2(s.tx_length)));
+            s.tx_length = (s.tx_length + 1);
+        end
+        s.tx_frame = (s.tx_frame + ((pow2(stops) - 1) * pow2(s.tx_length)));
+        s.tx_length = (s.tx_length + stops);
+        s.tx_index = 0;
+        s.tx_line = 0;
+        s.tx_busy = 1;
+    endtask
+
+    task automatic finish_rx(inout state_t s, input int line);
+        word_t v;
+        if ((s.rx_pe == 1)) begin
+            s.errors = ior(s.errors, 1);
+        end
+        if ((s.rx_fe == 1)) begin
+            s.errors = ior(s.errors, 2);
+        end
+        if ((s.rc == RX_DEPTH)) begin
+            s.errors = ior(s.errors, 4);
+        end else begin
+            v = (shl(word(1), 31) | word(((s.rx_data + (512 * s.rx_pe)) + (1024 * s.rx_fe))));
+            s.rx_fifo[s.rw] = v;
+            s.rw = next_ptr(s.rw, RX_DEPTH);
+            s.rc = (s.rc + 1);
+        end
+        abort_rx(s);
+        if ((line == 0)) begin
+            s.rx_state = RX_WAIT_HIGH;
+        end
+    endtask
+
+    task automatic tick_uart(inout state_t s, input int rx);
+        int line;
+        int threshold;
+        int width;
+        int mode;
+        int stops;
+        // Sample the previous TX value in loopback; RX and TX have independent phase accumulators.
+        line = rx;
+        if (has(s.control, 2)) begin
+            line = s.tx_line;
+        end
+        width = (s.frame % 16);
+        mode = ((s.frame / 16) % 4);
+        stops = (1 + bitval(s.frame, 6));
+        if (has(s.control, 1)) begin
+            if ((s.rx_state == RX_WAIT_HIGH)) begin
+                if ((line == 1)) begin
+                    s.rx_state = RX_IDLE;
+                end
+            end else begin
+                if ((s.rx_state == RX_IDLE)) begin
+                    if ((line == 0)) begin
+                        abort_rx(s);
+                        s.rx_state = RX_START;
+                    end
+                end else begin
+                    s.rx_phase = (s.rx_phase + (2 * s.baud));
+                    threshold = (2 * CLOCK_HZ);
+                    if ((s.rx_state == RX_START)) begin
+                        threshold = CLOCK_HZ;
+                    end
+                    if ((s.rx_phase >= threshold)) begin
+                        s.rx_phase = (s.rx_phase - threshold);
+                        if ((s.rx_state == RX_START)) begin
+                            if ((line == 1)) begin
+                                abort_rx(s);
+                            end else begin
+                                s.rx_state = RX_DATA;
+                            end
+                        end else begin
+                            if ((s.rx_state == RX_DATA)) begin
+                                s.rx_data = (s.rx_data + (line * pow2(s.rx_index)));
+                                s.rx_index = (s.rx_index + 1);
+                                if ((s.rx_index == width)) begin
+                                    s.rx_state = RX_STOP;
+                                    if ((mode != 0)) begin
+                                        s.rx_state = RX_PARITY;
+                                    end
+                                end
+                            end else begin
+                                if ((s.rx_state == RX_PARITY)) begin
+                                    if ((line != parity_bit(s.rx_data, width, mode))) begin
+                                        s.rx_pe = 1;
+                                    end
+                                    s.rx_state = RX_STOP;
+                                end else begin
+                                    if ((line == 0)) begin
+                                        s.rx_fe = 1;
+                                    end
+                                    s.rx_stops = (s.rx_stops + 1);
+                                    if ((s.rx_stops == stops)) begin
+                                        finish_rx(s, line);
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if (has(s.control, 0)) begin
+            if ((s.tx_busy == 0)) begin
+                if ((s.tc > 0)) begin
+                    s.tx_phase = 0;
+                    start_tx(s);
+                end
+            end else begin
+                s.tx_phase = (s.tx_phase + s.baud);
+                if ((s.tx_phase >= CLOCK_HZ)) begin
+                    s.tx_phase = (s.tx_phase - CLOCK_HZ);
+                    s.tx_index = (s.tx_index + 1);
+                    if ((s.tx_index < s.tx_length)) begin
+                        s.tx_line = bitval(s.tx_frame, s.tx_index);
+                    end else begin
+                        if ((s.tc > 0)) begin
+                            start_tx(s);
+                        end else begin
+                            abort_tx(s);
+                        end
+                    end
+                end
+            end
+        end
+    endtask
+
+    function automatic state_t reset_state();
+        state_t s;
+        s.control = 0;
+        s.baud = 0;
+        s.frame = 0;
+        s.irq_enable = 0;
+        s.errors = 0;
+        s.tr = 0;
+        s.tw = 0;
+        s.tc = 0;
+        s.rr = 0;
+        s.rw = 0;
+        s.rc = 0;
+        s.tx_line = 0;
+        s.tx_busy = 0;
+        s.tx_phase = 0;
+        s.tx_frame = 0;
+        s.tx_length = 0;
+        s.tx_index = 0;
+        s.rx_state = 0;
+        s.rx_phase = 0;
+        s.rx_data = 0;
+        s.rx_index = 0;
+        s.rx_stops = 0;
+        s.rx_pe = 0;
+        s.rx_fe = 0;
+        s.data_high = 0;
+        for (int k = 0; k < TX_DEPTH; k++) begin
+            s.tx_fifo[k] = 0;
+        end
+        for (int k = 0; k < RX_DEPTH; k++) begin
+            s.rx_fifo[k] = word(0);
+        end
+        s.control = 3;
+        s.baud = DEFAULT_BAUD;
+        s.frame = DEFAULT_FRAME;
+        s.tx_line = 1;
+        return s;
+    endfunction
+
+`ifndef SYNTHESIS
+    // Simulation-only independent frame encoder and receive scoreboard.
+    class UARTFrameModel;
+        function automatic bit [12:0] encode(input int value, width, parity_mode, stop_count, output int length);
+            bit [12:0] frame_bits;
+            frame_bits = '1;
+            frame_bits[0] = 1'b0;
+            for (int k=0; k<width; k++) frame_bits[k+1] = (value >> k) & 1;
+            length = 1 + width;
+            if (parity_mode != 0) begin
+                frame_bits[length] = ^(value & ((1 << width)-1)) ^ (parity_mode == 2);
+                length++;
+            end
+            length += stop_count;
+            return frame_bits;
+        endfunction
+        task automatic check_word(input word_t observed, input int expected, width);
+            assert (observed[31] && !observed[10] && !observed[9] &&
+                    ((observed & 32'h1ff) == (expected & ((1 << width)-1))))
+                else $error("UART receive mismatch: %08h expected %0h", observed, expected);
+        endtask
+    endclass
+`endif
+    state_t q, next_state;
+`ifndef SYNTHESIS
+    initial begin
+        assert (((CLOCK_HZ >= 8) && (CLOCK_HZ <= 900000000))) else $fatal(1, "Invalid UART or bus parameter");
+        assert (((DEFAULT_BAUD > 0) && (DEFAULT_BAUD <= (CLOCK_HZ / 8)))) else $fatal(1, "Invalid UART or bus parameter");
+        assert (((TX_DEPTH >= 1) && (TX_DEPTH <= 65535))) else $fatal(1, "Invalid UART or bus parameter");
+        assert (((RX_DEPTH >= 1) && (RX_DEPTH <= 65535))) else $fatal(1, "Invalid UART or bus parameter");
+        assert (((DEFAULT_FRAME >= 0) && (DEFAULT_FRAME <= 127) && ((DEFAULT_FRAME % 16) >= 5) && ((DEFAULT_FRAME % 16) <= 9) && (((DEFAULT_FRAME / 16) % 4) != 3))) else $fatal(1, "Invalid UART or bus parameter");
+        assert ((field(BASE_ADDR, 0, 2) == 0)) else $fatal(1, "Invalid UART or bus parameter");
+        assert ((BASE_ADDR <= word(32732))) else $fatal(1, "Invalid UART or bus parameter");
+    end
+`endif
+    always_comb begin : next_logic
+        state_t s;
+        result_t res;
+        word_t addr;
+        int offset;
+        int high;
+        int p_puc_rst;
+        int p_uart_rx;
+        int p_uart_tx;
+        int p_irq;
+        int p_per_addr;
+        int p_per_en;
+        int p_per_we;
+        int p_per_din;
+        int p_per_dout;
+        p_puc_rst = int'(puc_rst);
+        p_uart_rx = int'(uart_rx);
+        p_uart_tx = 0;
+        p_irq = 0;
+        p_per_addr = int'(per_addr);
+        p_per_en = int'(per_en);
+        p_per_we = int'(per_we);
+        p_per_din = int'(per_din);
+        p_per_dout = 0;
+        s = q;
+        res.data = word(0);
+        res.err = RESP_OKAY;
+        p_uart_tx = 1;
+        if ((p_puc_rst == 1)) begin
+            s = reset_state();
+        end else begin
+            p_uart_tx = s.tx_line;
+            if ((iand(irq_value(s), s.irq_enable) != 0)) begin
+                p_irq = 1;
+            end
+            // BackBone addresses 16-bit words and combines peripheral read outputs by OR.
+            addr = shl(word(p_per_addr), 1);
+            offset = decode(addr);
+            if (((p_per_en == 1) && (offset >= 0))) begin
+                high = field((addr - BASE_ADDR), 1, 1);
+                if ((p_per_we == 0)) begin
+                    if ((offset == REG_DATA)) begin
+                        if ((high == 0)) begin
+                            access_reg(s, addr, 0, word(0), 15, res);
+                            p_per_dout = field(res.data, 0, 16);
+                            s.data_high = field(res.data, 16, 16);
+                        end else begin
+                            p_per_dout = s.data_high;
+                        end
+                    end else begin
+                        p_per_dout = field(peek_reg(s, offset), (16 * high), 16);
+                    end
+                end else begin
+                    access_reg(s, addr, 1, shl(word(p_per_din), (16 * high)), (p_per_we * pow2((2 * high))), res);
+                end
+            end
+            tick_uart(s, p_uart_rx);
+        end
+        next_state = s;
+        uart_tx = (p_uart_tx != 0);
+        irq = (p_irq != 0);
+        per_dout = p_per_dout[16-1:0];
+    end
+    always_ff @(posedge mclk or posedge puc_rst) begin
+        if (puc_rst == 1'b1) q <= reset_state();
+        else q <= next_state;
+    end
+endmodule

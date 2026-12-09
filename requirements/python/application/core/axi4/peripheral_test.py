@@ -1,84 +1,165 @@
-###################################################################################
-##                                            __ _      _     _                  ##
-##                                           / _(_)    | |   | |                 ##
-##                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 ##
-##               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 ##
-##              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 ##
-##               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 ##
-##                  | |                                                          ##
-##                  |_|                                                          ##
-##                                                                               ##
-##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
-##                                                                               ##
-###################################################################################
+#!/usr/bin/env python3
+"""32-bit AXI-Lite UART slave model (AXI4 requested filename) with pipelined address/data phases.
+"""
+import unittest
+from peripheral_design import UARTBus, BusAccessError, Register, bus_loopback_check
 
-###################################################################################
-##                                                                               ##
-## Copyright (c) 2022-2023 by the author(s)                                      ##
-##                                                                               ##
-## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
-## of this software and associated documentation files (the "Software"), to deal ##
-## in the Software without restriction, including without limitation the rights  ##
-## to use, copy, modify, merge, publish, distribute, sublicense, and/or sell     ##
-## copies of the Software, and to permit persons to whom the Software is         ##
-## furnished to do so, subject to the following conditions:                      ##
-##                                                                               ##
-## The above copyright notice and this permission notice shall be included in    ##
-## all copies or substantial portions of the Software.                           ##
-##                                                                               ##
-## THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR    ##
-## IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,      ##
-## FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE   ##
-## AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER        ##
-## LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, ##
-## OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN     ##
-## THE SOFTWARE.                                                                 ##
-##                                                                               ##
-## ============================================================================= ##
-## Author(s):                                                                    ##
-##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
-##                                                                               ##
-###################################################################################
-
-import random
-
-from scalar import peripheral_scalar_adder as scalar_adder
-from scalar import peripheral_scalar_subtractor as scalar_subtractor
-from scalar import peripheral_scalar_multiplier as scalar_multiplier
-from scalar import peripheral_scalar_divider as scalar_divider
-
-def test_scalar_adder():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_adder.peripheral_scalar_adder(data_a_in, data_b_in) == data_a_in + data_b_in
-
-def test_scalar_subtractor():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_subtractor.peripheral_scalar_subtractor(data_a_in, data_b_in) == data_a_in - data_b_in
-
-def test_scalar_multiplier():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_multiplier.peripheral_scalar_multiplier(data_a_in, data_b_in) == data_a_in * data_b_in
-
-def test_scalar_divider():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_divider.peripheral_scalar_divider(data_a_in, data_b_in) == data_a_in / data_b_in
+OKAY, SLVERR, DECERR = 0, 2, 3
+FIXED, INCR, WRAP = 0, 1, 2
 
 
-test_scalar_adder()
-test_scalar_subtractor()
-test_scalar_multiplier()
-test_scalar_divider()
+class UARTAXI4(UARTBus):
+    def __init__(self, uart=None, base_addr=0):
+        super().__init__(uart, base_addr)
+        self._clear()
+
+    def _clear(self):
+        self.aw = self.ar = self.w = self.b = self.r = None
+
+    def _burst(self, address, length, size, burst, ident, lock):
+        count = length + 1
+        valid = (0 <= length <= 255 and size in (0, 1, 2) and address >= 0
+                 and not address % (1 << size) and burst in (FIXED, INCR, WRAP)
+                 and not lock and (burst != FIXED or count <= 16)
+                 and (burst != WRAP or count in (2, 4, 8, 16)))
+        addresses = []
+        if valid:
+            step = 1 << size
+            boundary = address // (count * step) * (count * step)
+            for i in range(count):
+                a = address if burst == FIXED else address + i * step
+                if burst == WRAP:
+                    a = boundary + (a - boundary) % (count * step)
+                addresses.append(a)
+            valid = all(a // 4096 == address // 4096 and
+                        (a + step - 1) // 4096 == address // 4096 for a in addresses)
+        return dict(addresses=addresses if valid else [], count=max(1, min(count, 256)), index=0,
+                    size=size, ident=ident, resp=OKAY if valid else SLVERR)
+
+    @staticmethod
+    def _error(exc):
+        return DECERR if exc.decode else SLVERR
+
+    def tick(self, *, awvalid=False, awaddr=0, awlen=0, awsize=2, awburst=INCR,
+             awid=0, awlock=0, wvalid=False, wdata=0, wstrb=15, wlast=True,
+             bready=False, arvalid=False, araddr=0, arlen=0, arsize=2,
+             arburst=INCR, arid=0, arlock=0, rready=False, aresetn=True, rx=1):
+        if not aresetn:
+            self._clear()
+            self.reset_core()
+        out = dict(awready=bool(aresetn and self.aw is None and self.b is None),
+                   wready=bool(aresetn and self.w is None and self.b is None),
+                   arready=bool(aresetn and self.ar is None and self.r is None),
+                   bvalid=self.b is not None, bid=self.b[0] if self.b else 0,
+                   bresp=self.b[1] if self.b else OKAY,
+                   rvalid=self.r is not None, rid=self.r[0] if self.r else 0,
+                   rdata=self.r[1] if self.r else 0, rresp=self.r[2] if self.r else OKAY,
+                   rlast=self.r[3] if self.r else False, tx=self.tx, irq=self.irq)
+        if not aresetn:
+            return out
+        if out['bvalid'] and bready:
+            self.b = None
+        if out['rvalid'] and rready:
+            if self.r[3]:
+                self.ar = None
+            self.r = None
+        if awvalid and out['awready']:
+            self.aw = self._burst(awaddr, awlen, awsize, awburst, awid, awlock)
+        if wvalid and out['wready']:
+            self.w = (wdata, wstrb, bool(wlast))
+        if arvalid and out['arready']:
+            self.ar = self._burst(araddr, arlen, arsize, arburst, arid, arlock)
+        # An elastic W buffer permits data to arrive before its address.
+        if self.aw is not None and self.w is not None:
+            t = self.aw
+            data, strobe, last = self.w
+            expected = t['index'] == t['count'] - 1
+            if last != expected:
+                t['resp'] = max(t['resp'], SLVERR)
+            elif t['addresses']:
+                a = t['addresses'][t['index']]
+                try:
+                    if strobe & ~self.lanes(a, t['size']):
+                        raise BusAccessError('Strobe outside transfer lanes')
+                    self.write_word(a, data, strobe)
+                except BusAccessError as exc:
+                    t['resp'] = max(t['resp'], self._error(exc))
+            self.w = None
+            t['index'] += 1
+            # Early WLAST is a malformed master transaction; terminate defensively.
+            if expected or last:
+                self.b = (t['ident'], t['resp'])
+                self.aw = None
+        if self.ar is not None and self.r is None:
+            t = self.ar
+            data, resp = 0, t['resp']
+            if t['addresses']:
+                a = t['addresses'][t['index']]
+                try:
+                    data = self.read_word(a, self.lanes(a, t['size']))
+                except BusAccessError as exc:
+                    resp = self._error(exc)
+            t['index'] += 1
+            self.r = (t['ident'], data, resp, t['index'] == t['count'])
+        self.uart.tick(rx)
+        return out
+
+
+class AXI4Tests(unittest.TestCase):
+    def setUp(self):
+        self.bus = UARTAXI4()
+
+    def write(self, addr, data, **kw):
+        self.bus.tick(awvalid=True, awaddr=addr, wvalid=True, wdata=data, **kw)
+        return self.bus.tick(bready=True)['bresp']
+
+    def read(self, addr):
+        self.bus.tick(arvalid=True, araddr=addr)
+        out = self.bus.tick(rready=True)
+        self.assertEqual(out['rresp'], OKAY)
+        return out['rdata']
+
+    def test_loopback(self):
+        def checked_write(addr, data):
+            self.assertEqual(self.write(addr, data), OKAY)
+        bus_loopback_check(self.bus, checked_write, self.read, self.bus.tick)
+
+    def test_independent_channels_and_stall(self):
+        self.bus.tick(wvalid=True, wdata=7)
+        self.bus.tick(awvalid=True, awaddr=8, awid=9)
+        a = self.bus.tick()
+        self.assertTrue(a['bvalid'])
+        self.assertEqual(a, self.bus.tick())
+        self.assertEqual(self.bus.tick(bready=True)['bid'], 9)
+        self.bus.tick(arvalid=True, araddr=8, arid=4)
+        a = self.bus.tick()
+        self.assertEqual(a['rdata'], 7)
+        self.assertEqual(a, self.bus.tick())
+        self.assertEqual(self.bus.tick(rready=True)['rid'], 4)
+
+    def test_bursts(self):
+        self.bus.tick(awvalid=True, awaddr=0, awlen=2, awburst=FIXED)
+        for i in range(3):
+            self.bus.tick(wvalid=True, wdata=i, wlast=i == 2)
+        self.assertEqual(self.bus.tick(bready=True)['bresp'], OKAY)
+        self.bus.tick(arvalid=True, araddr=4, arlen=2)
+        for i in range(3):
+            o = self.bus.tick(rready=True)
+            self.assertTrue(o['rvalid'])
+            self.assertEqual(o['rlast'], i == 2)
+            self.assertEqual(o['rresp'], OKAY)
+        self.assertEqual(self.bus._burst(12, 3, 2, WRAP, 0, 0)['addresses'], [12, 0, 4, 8])
+        self.assertEqual(self.bus._burst(4092, 1, 2, INCR, 0, 0)['resp'], SLVERR)
+
+    def test_errors_and_lanes(self):
+        self.assertEqual(self.write(0x100, 1), DECERR)
+        self.assertEqual(self.write(4, 1), SLVERR)
+        self.assertEqual(self.write(8, 7, awsize=0, wstrb=1), OKAY)
+        self.assertEqual(self.read(8), 7)
+        self.assertEqual(self.write(8, 0, awsize=0, wstrb=2), SLVERR)
+        self.bus.tick(aresetn=False)
+        self.assertEqual(self.read(8), 3)
+
+
+if __name__ == '__main__':
+    unittest.main()

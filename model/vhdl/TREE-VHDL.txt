@@ -1,0 +1,16 @@
+code
+└── peripheral
+    ├── ahb4
+    │   └── peripheral_uart_ahb4.vhd
+    ├── apb4
+    │   └── peripheral_uart_apb4.vhd
+    ├── axi4
+    │   └── peripheral_uart_axi4.vhd
+    ├── bb
+    │   └── peripheral_uart_bb.vhd
+    ├── tl
+    │   └── peripheral_uart_tl.vhd
+    └── wb
+        └── peripheral_uart_wb.vhd
+
+7 directories, 6 files
