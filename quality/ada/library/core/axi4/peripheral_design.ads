@@ -1,21 +1,3 @@
------------------------------------------------------------------------------------
---                                            __ _      _     _                  --
---                                           / _(_)    | |   | |                 --
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 --
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 --
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 --
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 --
---                  | |                                                          --
---                  |_|                                                          --
---                                                                               --
---                                                                               --
---              Peripheral-NTM for MPSoC                                         --
---              Neural Turing Machine for MPSoC                                  --
---                                                                               --
------------------------------------------------------------------------------------
-
------------------------------------------------------------------------------------
---                                                                               --
 -- Copyright (c) 2020-2024 by the author(s)                                      --
 --                                                                               --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy  --
@@ -40,39 +22,116 @@
 -- Author(s):                                                                    --
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           --
 --                                                                               --
------------------------------------------------------------------------------------
 
-with Ada.Text_IO;
-use Ada.Text_IO;
+with Interfaces;
+with Ada.Containers.Vectors;
 
-package peripheral_design is
+package Peripheral_Design is
+   subtype Word is Interfaces.Unsigned_32;
+   use type Word;
 
-  procedure peripheral_scalar_adder (
-    data_a_in : in float;
-    data_b_in : in float;
-    
-    data_out : out float
-  );
+   type Parity_Mode is (No_Parity, Even_Parity, Odd_Parity);
+   Reg_Data : constant Word := 0;
+   Reg_Status : constant Word := 4;
+   Reg_Control : constant Word := 8;
+   Reg_Baud : constant Word := 12;
+   Reg_Frame : constant Word := 16;
+   Reg_IRQ_Enable : constant Word := 20;
+   Reg_IRQ_Status : constant Word := 24;
+   Reg_FIFO_Level : constant Word := 28;
+   Reg_Errors : constant Word := 32;
 
-  procedure peripheral_scalar_substractor (
-    data_a_in : in float;
-    data_b_in : in float;
-    
-    data_out : out float
-  );
+   Decode_Error : exception;
+   Access_Error : exception;
 
-  procedure peripheral_scalar_multiplier (
-    data_a_in : in float;
-    data_b_in : in float;
-    
-    data_out : out float
-  );
+   type Configuration is record
+      Base_Address : Word := 0;
+      Id_Width : Positive range 1 .. 16 := 4;
 
-  procedure peripheral_scalar_divider (
-    data_a_in : in float;
-    data_b_in : in float;
-    
-    data_out : out float
-  );
+      Clock_Hz : Positive := 50_000_000;
+      Baud_Rate : Word := 115_200;
+      Data_Bits : Positive range 5 .. 9 := 8;
+      Parity : Parity_Mode := No_Parity;
+      Stop_Bits : Positive range 1 .. 2 := 1;
+      TX_Depth, RX_Depth : Positive range 1 .. 65_535 := 16;
+   end record;
 
-end peripheral_design;
+   type Bus_Input is record
+      Aresetn : Boolean := True;
+      Awvalid, Awlock, Wvalid, Bready, Arvalid, Arlock, Rready : Boolean := False;
+      Wlast : Boolean := True;
+      Awaddr, Araddr, Wdata : Word := 0;
+      Wstrb : Word := 15;
+      Awlen, Arlen, Awid, Arid : Natural := 0;
+      Awsize, Arsize : Natural := 2;
+      Awburst, Arburst : Natural := 1;
+   end record;
+
+   type Bus_Output is record
+      Awready, Wready, Arready, Bvalid, Rvalid, Rlast : Boolean := False;
+      Bid, Rid, Bresp, Rresp : Natural := 0;
+      Rdata : Word := 0;
+   end record;
+
+   type Core_Input is record
+      RX : Boolean := True;
+   end record;
+
+   type Core_Output is record
+      TX : Boolean := True;
+      IRQ : Boolean := False;
+   end record;
+
+   type Model is private;
+
+   --  Configure a fresh device and validate the address window.
+   procedure Initialize (Device : in out Model; Config : Configuration := (others => <>));
+
+   --  Return sampled bus and peripheral outputs, then advance one clock edge.
+   procedure Tick
+     (Device  : in out Model;
+      Signals : Bus_Input;
+      Inputs  : Core_Input;
+      Reply   : out Bus_Output;
+      Outputs : out Core_Output);
+
+private
+   package Word_Queues is new Ada.Containers.Vectors (Positive, Word);
+   type Receive_Phase is (Idle, Start_Bit, Data_Bits, Parity_Bit, Stop_Bits, Wait_High);
+   type Burst_State is record
+      Active, Valid : Boolean := False;
+      Start : Word := 0;
+      Count : Positive := 1;
+      Index, Size, Kind, Id, Response : Natural := 0;
+   end record;
+
+   type Port_State is record
+      AW, AR : Burst_State;
+      W_Full, Wlast : Boolean := False;
+      Wdata, Wstrb : Word := 0;
+      Response : Bus_Output;
+   end record;
+
+   type Core_State is record
+      TX_FIFO, RX_FIFO : Word_Queues.Vector;
+      Baud : Word := 115_200;
+      Data_Width : Positive range 5 .. 9 := 8;
+      Stop_Count : Positive range 1 .. 2 := 1;
+      Parity : Parity_Mode := No_Parity;
+      Control : Word := 3;
+      Errors, IRQ_Enable : Word := 0;
+      TX : Boolean := True;
+      TX_Frame, RX_Data : Word := 0;
+      TX_Width, TX_Index, RX_Index, RX_Stops : Natural := 0;
+      TX_Phase, RX_Phase : Interfaces.Unsigned_64 := 0;
+      RX_State : Receive_Phase := Idle;
+      RX_Parity_Error, RX_Frame_Error : Boolean := False;
+   end record;
+
+   type Model is record
+      Config : Configuration;
+      Window : Interfaces.Unsigned_64 := 0;
+      Port : Port_State;
+      Core : Core_State;
+   end record;
+end Peripheral_Design;
