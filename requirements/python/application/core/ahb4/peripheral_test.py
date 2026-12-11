@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""32-bit AHB-Lite UART slave model (AHB4 requested filename) with pipelined address/data phases.
-"""
+"""AHB4 UART bus adapter and self-tests."""
+
 import unittest
 from peripheral_design import UARTBus, BusAccessError, Register, bus_loopback_check
 
@@ -9,6 +9,7 @@ OKAY, ERROR = 0, 1
 
 
 class UARTAHB4(UARTBus):
+    # Initialize the UART and the AHB4 interface state.
     def __init__(self, uart=None, base_addr=0, wait_states=0):
         super().__init__(uart, base_addr)
         if not isinstance(wait_states, int) or wait_states < 0:
@@ -17,9 +18,23 @@ class UARTAHB4(UARTBus):
         self.pending = None
         self.error_phase = False
 
-    def tick(self, *, hsel=False, haddr=0, htrans=IDLE, hwrite=False, hsize=2,
-             hburst=0, hprot=0, hmastlock=False, hwdata=0, hready=None,
-             hresetn=True, rx=1):
+    # Advance the pipelined address and data phases, including wait states and the two-cycle ERROR response.
+    def tick(
+        self,
+        *,
+        hsel=False,
+        haddr=0,
+        htrans=IDLE,
+        hwrite=False,
+        hsize=2,
+        hburst=0,
+        hprot=0,
+        hmastlock=False,
+        hwdata=0,
+        hready=None,
+        hresetn=True,
+        rx=1
+    ):
         if not hresetn:
             self.pending = None
             self.error_phase = False
@@ -62,10 +77,12 @@ class UARTAHB4(UARTBus):
         return out
 
 
+# Exercise narrow accesses, wait states, error responses, and reset.
 class AHB4Tests(unittest.TestCase):
     def setUp(self):
         self.bus = UARTAHB4(wait_states=2)
 
+    # Issue an address phase and drive the data phase until HREADYOUT completes the transfer.
     def transfer(self, addr, data=None, size=2):
         self.bus.tick(hsel=True, htrans=NONSEQ, haddr=addr,
                       hwrite=data is not None, hsize=size)
@@ -74,17 +91,21 @@ class AHB4Tests(unittest.TestCase):
             if o['hreadyout']:
                 return o
 
+    # Write a UART register through the bus adapter.
     def write(self, addr, data):
         self.assertEqual(self.transfer(addr, data)['hresp'], OKAY)
 
+    # Read a UART register through the bus adapter.
     def read(self, addr):
         o = self.transfer(addr)
         self.assertEqual(o['hresp'], OKAY)
         return o['hrdata']
 
+    # Verify bus writes, serial loopback, RX FIFO reads, and interrupt clearing.
     def test_loopback(self):
         bus_loopback_check(self.bus, self.write, self.read, self.bus.tick)
 
+    # Overlap address and data phases for consecutive requests.
     def test_pipeline(self):
         b = UARTAHB4()
         b.tick(hsel=True, htrans=NONSEQ, haddr=8, hwrite=True)
@@ -94,6 +115,7 @@ class AHB4Tests(unittest.TestCase):
         b.tick(hwdata=99)
         self.assertTrue(b.uart.tx_idle)
 
+    # Hold a transfer through wait states and check the two-cycle error response.
     def test_wait_and_error(self):
         self.bus.tick(hsel=True, htrans=NONSEQ, haddr=4, hwrite=True)
         for _ in range(2):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""32-bit AXI-Lite UART slave model (AXI4 requested filename) with pipelined address/data phases.
-"""
+"""AXI4 UART bus adapter and self-tests."""
+
 import unittest
 from peripheral_design import UARTBus, BusAccessError, Register, bus_loopback_check
 
@@ -9,13 +9,16 @@ FIXED, INCR, WRAP = 0, 1, 2
 
 
 class UARTAXI4(UARTBus):
+    # Initialize the UART and the AXI4 interface state.
     def __init__(self, uart=None, base_addr=0):
         super().__init__(uart, base_addr)
         self._clear()
 
+    # Discard outstanding AXI4 channel state on reset.
     def _clear(self):
         self.aw = self.ar = self.w = self.b = self.r = None
 
+    # Validate the burst and compute beat addresses without crossing a 4 KiB boundary.
     def _burst(self, address, length, size, burst, ident, lock):
         count = length + 1
         valid = (0 <= length <= 255 and size in (0, 1, 2) and address >= 0
@@ -36,14 +39,38 @@ class UARTAXI4(UARTBus):
         return dict(addresses=addresses if valid else [], count=max(1, min(count, 256)), index=0,
                     size=size, ident=ident, resp=OKAY if valid else SLVERR)
 
+    # Translate an address decode or register access failure to an AXI4 response.
     @staticmethod
     def _error(exc):
         return DECERR if exc.decode else SLVERR
 
-    def tick(self, *, awvalid=False, awaddr=0, awlen=0, awsize=2, awburst=INCR,
-             awid=0, awlock=0, wvalid=False, wdata=0, wstrb=15, wlast=True,
-             bready=False, arvalid=False, araddr=0, arlen=0, arsize=2,
-             arburst=INCR, arid=0, arlock=0, rready=False, aresetn=True, rx=1):
+    # Buffer independent address and data handshakes and hold B and R responses under backpressure.
+    def tick(
+        self,
+        *,
+        awvalid=False,
+        awaddr=0,
+        awlen=0,
+        awsize=2,
+        awburst=INCR,
+        awid=0,
+        awlock=0,
+        wvalid=False,
+        wdata=0,
+        wstrb=15,
+        wlast=True,
+        bready=False,
+        arvalid=False,
+        araddr=0,
+        arlen=0,
+        arsize=2,
+        arburst=INCR,
+        arid=0,
+        arlock=0,
+        rready=False,
+        aresetn=True,
+        rx=1
+    ):
         if not aresetn:
             self._clear()
             self.reset_core()
@@ -105,25 +132,30 @@ class UARTAXI4(UARTBus):
         return out
 
 
+# Exercise independent channels, response stalls, bursts, access errors, and reset.
 class AXI4Tests(unittest.TestCase):
     def setUp(self):
         self.bus = UARTAXI4()
 
+    # Write a UART register through the bus adapter.
     def write(self, addr, data, **kw):
         self.bus.tick(awvalid=True, awaddr=addr, wvalid=True, wdata=data, **kw)
         return self.bus.tick(bready=True)['bresp']
 
+    # Read a UART register through the bus adapter.
     def read(self, addr):
         self.bus.tick(arvalid=True, araddr=addr)
         out = self.bus.tick(rready=True)
         self.assertEqual(out['rresp'], OKAY)
         return out['rdata']
 
+    # Verify bus writes, serial loopback, RX FIFO reads, and interrupt clearing.
     def test_loopback(self):
         def checked_write(addr, data):
             self.assertEqual(self.write(addr, data), OKAY)
         bus_loopback_check(self.bus, checked_write, self.read, self.bus.tick)
 
+    # Accept W before AW and preserve response payloads and IDs while stalled.
     def test_independent_channels_and_stall(self):
         self.bus.tick(wvalid=True, wdata=7)
         self.bus.tick(awvalid=True, awaddr=8, awid=9)
@@ -137,6 +169,7 @@ class AXI4Tests(unittest.TestCase):
         self.assertEqual(a, self.bus.tick())
         self.assertEqual(self.bus.tick(rready=True)['rid'], 4)
 
+    # Check FIXED, INCR, and WRAP beat addresses and the 4 KiB boundary rule.
     def test_bursts(self):
         self.bus.tick(awvalid=True, awaddr=0, awlen=2, awburst=FIXED)
         for i in range(3):
@@ -151,6 +184,7 @@ class AXI4Tests(unittest.TestCase):
         self.assertEqual(self.bus._burst(12, 3, 2, WRAP, 0, 0)['addresses'], [12, 0, 4, 8])
         self.assertEqual(self.bus._burst(4092, 1, 2, INCR, 0, 0)['resp'], SLVERR)
 
+    # Check decode errors, read-only registers, byte lanes, and reset.
     def test_errors_and_lanes(self):
         self.assertEqual(self.write(0x100, 1), DECERR)
         self.assertEqual(self.write(4, 1), SLVERR)

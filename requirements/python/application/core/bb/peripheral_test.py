@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""32-bit BackBone slave model (BackBone requested filename) with pipelined address/data phases.
-"""
+"""BackBone UART bus adapter and self-tests."""
+
 import unittest
 from peripheral_design import UARTBus, BusAccessError, Register, bus_loopback_check
 
 
 class UARTBackBone(UARTBus):
+    # Initialize the UART and the BackBone interface state.
     def __init__(self, uart=None, base_addr=0x180):
         super().__init__(uart, base_addr)
         if base_addr + int(Register.ERRORS) + 3 >= 0x8000:
@@ -13,16 +14,19 @@ class UARTBackBone(UARTBus):
         self.data_high = 0
         self.last_error = None
 
+    # Decode the word address to a register and select its low or high half.
     def _address(self, per_addr):
         if not 0 <= per_addr < (1 << 14):
             raise BusAccessError('Invalid 14-bit word address', decode=True)
         address = per_addr << 1
         return address, self.decode(address), (address - self.base_addr) & 2
 
+    # Preview the oldest RX word without consuming it.
     def _peek_data(self):
         # Inspect the FIFO head without consuming it during combinational reads.
         return self.peek_word(self.base_addr + Register.DATA)
 
+    # Preview the selected read halfword without consuming an RX FIFO entry.
     def evaluate(self, *, per_en=False, per_addr=0, per_we=0, puc_rst=False):
         """Evaluate combinational PER_DOUT without changing model state."""
         if puc_rst or not per_en or per_we:
@@ -35,8 +39,17 @@ class UARTBackBone(UARTBus):
             return self.data_high if high else self._peek_data() & 0xFFFF
         return (self.uart.read_reg(reg) >> (8 * high)) & 0xFFFF
 
-    def tick(self, *, per_en=False, per_addr=0, per_din=0, per_we=0,
-             puc_rst=False, rx=1):
+    # Service the selected halfword and consume one RX entry on a low-half DATA read.
+    def tick(
+        self,
+        *,
+        per_en=False,
+        per_addr=0,
+        per_din=0,
+        per_we=0,
+        puc_rst=False,
+        rx=1
+    ):
         if puc_rst:
             self.reset_core()
             self.data_high = 0
@@ -64,13 +77,16 @@ class UARTBackBone(UARTBus):
         return out
 
 
+# Exercise word-address decoding, DATA read side effects, and reset.
 class BackBoneTests(unittest.TestCase):
     def setUp(self):
         self.bus = UARTBackBone()
 
+    # Convert a byte register offset to a BackBone word address.
     def address(self, offset):
         return (self.bus.base_addr + offset) >> 1
 
+    # Write a UART register through the bus adapter.
     def write(self, addr, data):
         self.bus.tick(per_en=True, per_addr=self.address(addr),
                       per_din=data & 0xFFFF, per_we=3)
@@ -79,14 +95,17 @@ class BackBoneTests(unittest.TestCase):
                       per_din=data >> 16, per_we=3)
         self.assertIsNone(self.bus.last_error)
 
+    # Read a UART register through the bus adapter.
     def read(self, addr):
         low = self.bus.tick(per_en=True, per_addr=self.address(addr))['per_dout']
         high = self.bus.tick(per_en=True, per_addr=self.address(addr + 2))['per_dout']
         return low | high << 16
 
+    # Verify bus writes, serial loopback, RX FIFO reads, and interrupt clearing.
     def test_loopback(self):
         bus_loopback_check(self.bus, self.write, self.read, self.bus.tick)
 
+    # Check the address window, halfword byte strobes, and reset.
     def test_decode_strobes_reset(self):
         b = self.bus
         b.tick(per_en=True, per_addr=self.address(8), per_din=7, per_we=1)
@@ -99,6 +118,7 @@ class BackBoneTests(unittest.TestCase):
         b.tick(puc_rst=True)
         self.assertEqual(self.read(8), 3)
 
+    # Check that a low-half DATA read pops once and the high half retains its flags.
     def test_read_side_effect(self):
         from peripheral_design import ReceivedWord
         b = self.bus

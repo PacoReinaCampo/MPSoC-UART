@@ -15,6 +15,7 @@ from enum import IntEnum, IntFlag
 from typing import Deque, Optional, Tuple
 
 
+# UART register offsets in bytes.
 class Register(IntEnum):
     DATA = 0x00
     STATUS = 0x04
@@ -27,12 +28,14 @@ class Register(IntEnum):
     ERRORS = 0x20
 
 
+# CONTROL bits for enabling the serial engines and internal loopback.
 class Control(IntFlag):
     TX_ENABLE = 1 << 0
     RX_ENABLE = 1 << 1
     LOOPBACK = 1 << 2
 
 
+# STATUS flags for FIFO occupancy and serial activity.
 class Status(IntFlag):
     RX_READY = 1 << 0
     TX_READY = 1 << 1
@@ -44,6 +47,7 @@ class Status(IntFlag):
     TX_IDLE = 1 << 7
 
 
+# Sticky error flags cleared by writing ones to ERRORS.
 class Error(IntFlag):
     PARITY = 1 << 0
     FRAMING = 1 << 1
@@ -51,6 +55,7 @@ class Error(IntFlag):
     TX_OVERFLOW = 1 << 3
 
 
+# Interrupt causes reported by IRQ_STATUS and masked by IRQ_ENABLE.
 class IRQ(IntFlag):
     RX_READY = 1 << 0
     TX_EMPTY = 1 << 1
@@ -58,6 +63,7 @@ class IRQ(IntFlag):
     ERROR = 1 << 3
 
 
+# Receive states from start detection through stop-bit recovery.
 class RxState(IntEnum):
     IDLE = 0
     START = 1
@@ -68,6 +74,7 @@ class RxState(IntEnum):
 
 
 PARITY_CODES = {'none': 0, 'even': 1, 'odd': 2}
+# DATA layout flags for a valid RX entry and its parity and framing errors.
 DATA_VALID = 1 << 31
 DATA_PARITY_ERROR = 1 << 9
 DATA_FRAMING_ERROR = 1 << 10
@@ -83,6 +90,7 @@ class UARTConfig:
     tx_fifo_depth: int = 16
     rx_fifo_depth: int = 16
 
+    # Check timing, frame format, and FIFO depth limits.
     def __post_init__(self) -> None:
         for name in ('clock_hz', 'baud_rate', 'data_bits', 'stop_bits',
                      'tx_fifo_depth', 'rx_fifo_depth'):
@@ -102,10 +110,12 @@ class UARTConfig:
         if self.baud_rate > 0xFFFFFFFF:
             raise ValueError('baud_rate must fit in the 32-bit BAUD register')
 
+    # Select the payload bits that fit the configured data width.
     @property
     def data_mask(self) -> int:
         return (1 << self.data_bits) - 1
 
+    # Count start, data, optional parity, and stop bits.
     @property
     def frame_bits(self) -> int:
         return 1 + self.data_bits + int(self.parity != 'none') + self.stop_bits
@@ -117,12 +127,14 @@ class ReceivedWord:
     parity_error: bool = False
     framing_error: bool = False
 
+    # Pack the valid flag and per-word error flags with the RX payload.
     def register_value(self) -> int:
         return (DATA_VALID | self.data |
                 (DATA_PARITY_ERROR if self.parity_error else 0) |
                 (DATA_FRAMING_ERROR if self.framing_error else 0))
 
 
+# Compute the parity bit from the payload and the selected even or odd mode.
 def parity_bit(data: int, parity: str) -> int:
     """Return the bit that makes the total number of ones even or odd."""
     if parity not in ('even', 'odd'):
@@ -152,12 +164,14 @@ class UART:
     Register accesses are instantaneous and do not advance the clock.
     """
 
+    # Validate the starting configuration and initialize UART state.
     def __init__(self, config: Optional[UARTConfig] = None) -> None:
         self.config = config if config is not None else UARTConfig()
         self._tx_fifo: Deque[int] = deque()
         self._rx_fifo: Deque[ReceivedWord] = deque()
         self.reset()
 
+    # Reset runtime state and registers while preserving the current frame format.
     def reset(self) -> None:
         """Reset runtime state and registers, preserving the current format."""
         self.cycle = 0
@@ -171,12 +185,14 @@ class UART:
         self._abort_tx()
         self._abort_rx()
 
+    # Cancel the active TX frame and return the output line high.
     def _abort_tx(self) -> None:
         self.tx = 1
         self._tx_frame: Tuple[int, ...] = ()
         self._tx_index = 0
         self._tx_phase = 0
 
+    # Discard the partial RX frame and reset the receive state.
     def _abort_rx(self) -> None:
         self.rx_state = RxState.IDLE
         self._rx_phase = 0
@@ -206,6 +222,7 @@ class UART:
     def rx_level(self) -> int:
         return len(self._rx_fifo)
 
+    # Build STATUS from FIFO occupancy, serial activity, and sticky errors.
     @property
     def status(self) -> Status:
         value = Status(0)
@@ -227,6 +244,7 @@ class UART:
             value |= Status.TX_IDLE
         return value
 
+    # Report raw interrupt causes before applying IRQ_ENABLE.
     @property
     def irq_status(self) -> IRQ:
         value = IRQ(0)
@@ -240,10 +258,12 @@ class UART:
             value |= IRQ.ERROR
         return value
 
+    # Assert the interrupt output when any enabled cause is active.
     @property
     def irq(self) -> bool:
         return bool(self.irq_status & self.irq_enable)
 
+    # Queue a character and latch TX overflow if the FIFO is full.
     def write_data(self, data: int) -> bool:
         """Queue a word; return False and latch overflow if the FIFO is full."""
         if not isinstance(data, int) or not 0 <= data <= self.config.data_mask:
@@ -254,10 +274,12 @@ class UART:
         self._tx_fifo.append(data)
         return True
 
+    # Pop the oldest available RX word with its parity and framing flags.
     def read_data(self) -> Optional[ReceivedWord]:
         """Pop the oldest RX word, or return None when no word is available."""
         return self._rx_fifo.popleft() if self._rx_fifo else None
 
+    # Apply a new baud rate or frame format while both engines and FIFOs are idle.
     def configure(self, **changes: int) -> None:
         """Change baud or frame format while idle; FIFO depths are fixed."""
         if set(changes) - {'baud_rate', 'data_bits', 'parity', 'stop_bits'}:
@@ -268,6 +290,7 @@ class UART:
         self._abort_tx()
         self._abort_rx()
 
+    # Read a register and consume one RX entry when DATA is read.
     def read_reg(self, address: int) -> int:
         reg = Register(address)
         if reg == Register.DATA:
@@ -276,14 +299,17 @@ class UART:
         if reg == Register.FRAME:
             return (self.config.data_bits | (PARITY_CODES[self.config.parity] << 4)
                     | ((self.config.stop_bits - 1) << 6))
-        return int({Register.STATUS: self.status,
-                    Register.CONTROL: self.control,
-                    Register.BAUD: self.config.baud_rate,
-                    Register.IRQ_ENABLE: self.irq_enable,
-                    Register.IRQ_STATUS: self.irq_status,
-                    Register.FIFO_LEVEL: self.tx_level | (self.rx_level << 16),
-                    Register.ERRORS: self.errors}[reg])
+        return int({
+            Register.STATUS: self.status,
+            Register.CONTROL: self.control,
+            Register.BAUD: self.config.baud_rate,
+            Register.IRQ_ENABLE: self.irq_enable,
+            Register.IRQ_STATUS: self.irq_status,
+            Register.FIFO_LEVEL: self.tx_level | (self.rx_level << 16),
+            Register.ERRORS: self.errors,
+        }[reg])
 
+    # Apply DATA and CONTROL side effects, configuration checks, and write-one-to-clear errors.
     def write_reg(self, address: int, value: int) -> None:
         reg = Register(address)
         if not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF:
@@ -314,6 +340,7 @@ class UART:
         else:
             raise PermissionError('Register {} is read-only'.format(reg.name))
 
+    # Build a frame with a low start bit, LSB-first data, optional parity, and high stop bits.
     def _start_tx(self) -> None:
         word = self._tx_fifo.popleft()
         bits = [0]
@@ -325,6 +352,7 @@ class UART:
         self._tx_index = 0
         self.tx = self._tx_frame[0]
 
+    # Advance the transmitter at baud boundaries and retain fractional phase across queued frames.
     def _tick_tx(self) -> None:
         if not self.control & Control.TX_ENABLE:
             return
@@ -347,6 +375,7 @@ class UART:
         else:
             self._abort_tx()
 
+    # Store the received word with error flags or latch an overrun if the FIFO is full.
     def _finish_rx(self, line: int) -> None:
         word = ReceivedWord(self._rx_data, self._rx_parity_error,
                             self._rx_framing_error)
@@ -364,6 +393,7 @@ class UART:
             # Avoid interpreting a continuously low line as repeated frames.
             self.rx_state = RxState.WAIT_HIGH
 
+    # Confirm the start after half a bit, then sample data, parity, and stop bits one bit apart.
     def _tick_rx(self, line: int) -> None:
         if not self.control & Control.RX_ENABLE:
             return
@@ -402,6 +432,7 @@ class UART:
             if self._rx_stops == self.config.stop_bits:
                 self._finish_rx(line)
 
+    # Sample the previous TX value in loopback, then advance RX and TX by one clock.
     def tick(self, rx: int = 1) -> int:
         """Advance one clock edge and return TX after that edge.
 
@@ -447,16 +478,19 @@ class UARTBus:
     def irq(self):
         return self.uart.irq
 
+    # Restore the initial configuration on a bus reset, then clear runtime state.
     def reset_core(self):
         self.uart.config = self._reset_config
         self.uart.reset()
 
+    # Translate the bus byte address to an aligned register offset within the UART window.
     def decode(self, address):
         try:
             return Register((address - self.base_addr) & ~3)
         except ValueError as exc:
             raise BusAccessError('Unmapped register address', decode=True) from exc
 
+    # Select the byte lanes for a naturally aligned byte, halfword, or word transfer.
     @staticmethod
     def lanes(address, size):
         """Return byte lanes for a naturally aligned 1/2/4-byte transfer."""
@@ -464,10 +498,12 @@ class UARTBus:
             raise BusAccessError('Unsupported transfer size or alignment')
         return ((1 << (1 << size)) - 1) << (address & 3)
 
+    # Expand each enabled lane into eight mask bits.
     @staticmethod
     def byte_mask(strobe):
         return sum(0xFF << (8 * lane) for lane in range(4) if strobe & (1 << lane))
 
+    # Observe a register value without consuming an RX entry.
     def peek_word(self, address, lanes=15):
         """Observe read data without triggering the DATA FIFO pop."""
         reg = self.decode(address)
@@ -478,10 +514,12 @@ class UARTBus:
             value = self.uart.read_reg(reg)
         return value & self.byte_mask(lanes)
 
+    # Read the decoded register and return the selected byte lanes.
     def read_word(self, address, lanes=15):
         reg = self.decode(address)
         return self.uart.read_reg(reg) & self.byte_mask(lanes)
 
+    # Update only enabled bytes, using direct masked writes for DATA and ERRORS.
     def write_word(self, address, data, strobe=15):
         reg = self.decode(address)
         if not 0 <= strobe <= 15 or not 0 <= data <= 0xFFFFFFFF:
@@ -506,6 +544,7 @@ class UARTBus:
             raise BusAccessError(str(exc)) from exc
 
 
+# Verify bus writes, serial loopback, RX FIFO reads, and interrupt clearing.
 def bus_loopback_check(bus, write, read, idle):
     """End-to-end test shared by all bus adapters, using bus accesses only."""
     write(Register.CONTROL, 7)
@@ -524,6 +563,7 @@ def bus_loopback_check(bus, write, read, idle):
     assert read(Register.ERRORS) == 0
 
 
+# Exchange the previous TX levels between two UARTs before advancing their shared clock.
 def tick_pair(a: UART, b: UART) -> Tuple[int, int]:
     """Connect two UARTs in full duplex for one shared system clock cycle."""
     if a.config.clock_hz != b.config.clock_hz:
@@ -534,6 +574,7 @@ def tick_pair(a: UART, b: UART) -> Tuple[int, int]:
     return a.tx, b.tx
 
 
+# Allow enough system clocks for the requested serial frames to finish.
 def transfer_cycles(config: UARTConfig, frames: int = 1) -> int:
     """Return a conservative clock-cycle budget for contiguous frames."""
     bits = config.frame_bits * frames + 2
@@ -541,9 +582,11 @@ def transfer_cycles(config: UARTConfig, frames: int = 1) -> int:
 
 
 class UARTTests(unittest.TestCase):
+    # Use ten system clocks per bit for the integer-timing test cases.
     def make_uart(self, **kwargs) -> UART:
         return UART(UARTConfig(clock_hz=1_000_000, baud_rate=100_000, **kwargs))
 
+    # Compare the transmitted start, data, and stop bits cycle by cycle.
     def test_tx_waveform(self) -> None:
         uart = self.make_uart()
         uart.write_data(0xA5)
@@ -554,6 +597,7 @@ class UARTTests(unittest.TestCase):
         self.assertEqual(uart.tick(), 1)
         self.assertTrue(uart.tx_idle)
 
+    # Round-trip payloads across all 30 supported frame formats.
     def test_all_frame_formats(self) -> None:
         for width in range(5, 10):
             for parity in PARITY_CODES:
@@ -571,6 +615,7 @@ class UARTTests(unittest.TestCase):
                         self.assertIsNone(uart.read_data())
                         self.assertEqual(uart.errors, 0)
 
+    # Exchange simultaneous frames at a non-integer clock-to-baud ratio.
     def test_full_duplex_fractional_timing(self) -> None:
         cfg = UARTConfig(clock_hz=1_000_000, baud_rate=115_200)
         a, b = UART(cfg), UART(cfg)
@@ -584,6 +629,7 @@ class UARTTests(unittest.TestCase):
         self.assertEqual([b.read_data() for _ in a_words], [ReceivedWord(x) for x in a_words])
         self.assertEqual(a.errors | b.errors, 0)
 
+    # Check the elapsed clocks for consecutive frames at a fractional baud ratio.
     def test_fractional_tx_duration(self) -> None:
         cfg = UARTConfig(clock_hz=1_000_000, baud_rate=115_200)
         uart = UART(cfg)
@@ -597,6 +643,7 @@ class UARTTests(unittest.TestCase):
         total = 16 * cfg.frame_bits * cfg.clock_hz
         self.assertEqual(elapsed, (total + cfg.baud_rate - 1) // cfg.baud_rate)
 
+    # Use mismatched parity modes to verify the received flag and sticky error.
     def test_parity_error(self) -> None:
         a, b = self.make_uart(parity='even'), self.make_uart(parity='odd')
         a.write_data(0x55)
@@ -605,6 +652,7 @@ class UARTTests(unittest.TestCase):
         self.assertEqual(b.read_data(), ReceivedWord(0x55, parity_error=True))
         self.assertEqual(b.errors, Error.PARITY)
 
+    # Hold the stop bit low and verify recovery after the line returns high.
     def test_framing_error_and_recovery(self) -> None:
         uart = self.make_uart()
         # Hold the line low through the stop bit and verify break-like handling.
@@ -623,6 +671,7 @@ class UARTTests(unittest.TestCase):
         self.assertEqual(uart.read_data(), ReceivedWord(0xA6))
         self.assertEqual(uart.errors, 0)
 
+    # Reject a low pulse that has ended by the center of the start bit.
     def test_false_start(self) -> None:
         uart = self.make_uart()
         uart.tick(0)
@@ -632,6 +681,7 @@ class UARTTests(unittest.TestCase):
         self.assertEqual(uart.rx_level, 0)
         self.assertEqual(uart.errors, 0)
 
+    # Check full FIFO behavior, then clear only one of the latched errors.
     def test_fifo_overflows(self) -> None:
         uart = self.make_uart(tx_fifo_depth=2, rx_fifo_depth=1)
         uart.write_reg(Register.CONTROL, 7)
@@ -646,6 +696,7 @@ class UARTTests(unittest.TestCase):
         uart.write_reg(Register.ERRORS, int(Error.TX_OVERFLOW))
         self.assertEqual(uart.errors, Error.RX_OVERRUN)
 
+    # Exercise framing registers, FIFO levels, interrupt masks, and reset.
     def test_registers_and_irq(self) -> None:
         uart = self.make_uart()
         self.assertEqual(uart.read_reg(Register.FRAME), 8)
@@ -677,6 +728,7 @@ class UARTTests(unittest.TestCase):
         self.assertFalse(uart.irq)
         self.assertEqual(uart.config.data_bits, 7)
 
+    # Toggle the serial engines during a transfer and check queued data and reset.
     def test_disable_and_reset(self) -> None:
         uart = self.make_uart()
         uart.write_data(0x11)
@@ -697,12 +749,14 @@ class UARTTests(unittest.TestCase):
         uart.reset()
         self.assertEqual((uart.cycle, uart.tx_level, uart.rx_level, uart.tx), (0, 0, 0, 1))
 
+    # Reject settings outside the supported UART configuration ranges.
     def test_invalid_configuration(self) -> None:
         for kwargs in ({'baud_rate': 0}, {'clock_hz': 100}, {'data_bits': 4},
                        {'parity': 'mark'}, {'stop_bits': 3}, {'rx_fifo_depth': 0}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 UARTConfig(**kwargs)
 
+    # Verify the RX flags in DATA and write-one-to-clear behavior in ERRORS.
     def test_error_register_encoding(self) -> None:
         word = ReceivedWord(0x1FF, True, True)
         self.assertEqual(word.register_value(), DATA_VALID | 0x7FF)
@@ -715,6 +769,7 @@ class UARTTests(unittest.TestCase):
         self.assertFalse(uart.irq)
 
 
+# Run a UTF-8 loopback demonstration and record serial line transitions.
 def demo(config: UARTConfig, message: str, trace: bool = False) -> int:
     """Run internal loopback and optionally print pin transitions as CSV."""
     payload = message.encode('utf-8')
@@ -754,6 +809,7 @@ def demo(config: UARTConfig, message: str, trace: bool = False) -> int:
     return 0 if ok else 1
 
 
+# Parse command-line options and select the self-test or loopback demo.
 def main() -> int:
     parser = argparse.ArgumentParser(description='Cycle-based UART peripheral model')
     parser.add_argument('--self-test', action='store_true', help='Run embedded unit tests')
@@ -765,7 +821,9 @@ def main() -> int:
     parser.add_argument('--tx-fifo-depth', type=int, default=16)
     parser.add_argument('--rx-fifo-depth', type=int, default=16)
     parser.add_argument('--message', default='UART test')
-    parser.add_argument('--trace', action='store_true', help='Print TX/RX transitions in CSV format')
+    parser.add_argument(
+        '--trace', action='store_true', help='Print TX/RX transitions in CSV format'
+    )
     args = parser.parse_args()
     if args.self_test:
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(UARTTests)

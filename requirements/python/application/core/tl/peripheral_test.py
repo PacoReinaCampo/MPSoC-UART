@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""32-bit TileLink slave model (TileLink requested filename) with pipelined address/data phases.
-"""
+"""TileLink UL UART bus adapter and self-tests."""
+
 import unittest
 from peripheral_design import UARTBus, BusAccessError, bus_loopback_check
 
@@ -9,13 +9,28 @@ ACCESS_ACK, ACCESS_ACK_DATA = 0, 1
 
 
 class UARTTileLink(UARTBus):
+    # Initialize the UART and the TileLink UL interface state.
     def __init__(self, uart=None, base_addr=0):
         super().__init__(uart, base_addr)
         self.response = None
 
-    def tick(self, *, a_valid=False, a_opcode=GET, a_param=0, a_size=2,
-             a_source=0, a_address=0, a_mask=15, a_data=0, a_corrupt=False,
-             d_ready=False, reset=False, rx=1):
+    # Validate an A-channel request and keep the D-channel response stable until accepted.
+    def tick(
+        self,
+        *,
+        a_valid=False,
+        a_opcode=GET,
+        a_param=0,
+        a_size=2,
+        a_source=0,
+        a_address=0,
+        a_mask=15,
+        a_data=0,
+        a_corrupt=False,
+        d_ready=False,
+        reset=False,
+        rx=1
+    ):
         if reset:
             self.response = None
             self.reset_core()
@@ -55,10 +70,12 @@ class UARTTileLink(UARTBus):
         return out
 
 
+# Exercise request masks, denied accesses, source IDs, and response backpressure.
 class TileLinkTests(unittest.TestCase):
     def setUp(self):
         self.bus = UARTTileLink()
 
+    # Send a request on A and collect its response on D.
     def transfer(self, addr, data=None, opcode=None, **kw):
         if opcode is None:
             opcode = GET if data is None else PUT_FULL_DATA
@@ -68,18 +85,22 @@ class TileLinkTests(unittest.TestCase):
         self.assertTrue(o['d_valid'])
         return o
 
+    # Write a UART register through the bus adapter.
     def write(self, addr, data):
         self.assertFalse(self.transfer(addr, data)['d_denied'])
 
+    # Read a UART register through the bus adapter.
     def read(self, addr):
         o = self.transfer(addr)
         self.assertFalse(o['d_denied'])
         self.assertEqual(o['d_opcode'], ACCESS_ACK_DATA)
         return o['d_data']
 
+    # Verify bus writes, serial loopback, RX FIFO reads, and interrupt clearing.
     def test_loopback(self):
         bus_loopback_check(self.bus, self.write, self.read, self.bus.tick)
 
+    # Hold the D response under backpressure and return the request source ID.
     def test_backpressure_and_source(self):
         self.bus.tick(a_valid=True, a_address=8, a_source=11)
         a = self.bus.tick()
@@ -89,6 +110,7 @@ class TileLinkTests(unittest.TestCase):
         self.assertEqual(a, self.bus.tick(d_ready=True))
         self.assertTrue(self.bus.tick()['a_ready'])
 
+    # Check legal partial writes and denied requests, then reset the adapter.
     def test_masks_denial_reset(self):
         self.assertFalse(self.transfer(8, 7, PUT_PARTIAL_DATA, a_mask=1)['d_denied'])
         self.assertEqual(self.read(8), 7)

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""32-bit WishBone slave model (WishBone requested filename) with pipelined address/data phases.
-"""
+"""Wishbone UART bus adapter and self-tests."""
+
 import unittest
 from peripheral_design import UARTBus, BusAccessError, bus_loopback_check
 
 
 class UARTWishBone(UARTBus):
+    # Initialize the UART and the Wishbone interface state.
     def __init__(self, uart=None, base_addr=0, wait_states=0, word_addressed=False):
         super().__init__(uart, base_addr)
         if not isinstance(wait_states, int) or wait_states < 0:
@@ -14,8 +15,19 @@ class UARTWishBone(UARTBus):
         self.word_addressed = word_addressed
         self.pending = None
 
-    def tick(self, *, cyc_i=False, stb_i=False, we_i=False, adr_i=0, dat_i=0,
-             sel_i=15, rst_i=False, rx=1):
+    # Track the Classic cycle through wait states and terminate with ACK or ERR.
+    def tick(
+        self,
+        *,
+        cyc_i=False,
+        stb_i=False,
+        we_i=False,
+        adr_i=0,
+        dat_i=0,
+        sel_i=15,
+        rst_i=False,
+        rx=1
+    ):
         if rst_i:
             self.pending = None
             self.reset_core()
@@ -53,10 +65,12 @@ class UARTWishBone(UARTBus):
         return out
 
 
+# Exercise byte selects, word addressing, error termination, and reset.
 class WishBoneTests(unittest.TestCase):
     def setUp(self):
         self.bus = UARTWishBone(wait_states=1)
 
+    # Hold CYC and STB with stable request signals until ACK or ERR.
     def transfer(self, addr, data=None, sel=15):
         kw = dict(cyc_i=True, stb_i=True, adr_i=addr, we_i=data is not None,
                   dat_i=data or 0, sel_i=sel)
@@ -64,17 +78,21 @@ class WishBoneTests(unittest.TestCase):
             self.assertFalse(self.bus.tick(**kw)['ack_o'])
         return self.bus.tick(**kw)
 
+    # Write a UART register through the bus adapter.
     def write(self, addr, data):
         self.assertTrue(self.transfer(addr, data)['ack_o'])
 
+    # Read a UART register through the bus adapter.
     def read(self, addr):
         o = self.transfer(addr)
         self.assertTrue(o['ack_o'])
         return o['dat_o']
 
+    # Verify bus writes, serial loopback, RX FIFO reads, and interrupt clearing.
     def test_loopback(self):
         bus_loopback_check(self.bus, self.write, self.read, self.bus.tick)
 
+    # Check byte selects, error termination, cancellation, and reset.
     def test_select_errors_cancel_reset(self):
         self.assertTrue(self.transfer(8, 7, 1)['ack_o'])
         self.assertEqual(self.read(8), 7)
@@ -87,6 +105,7 @@ class WishBoneTests(unittest.TestCase):
         self.bus.tick(rst_i=True)
         self.assertEqual(self.read(8), 3)
 
+    # Convert a Wishbone word address to the corresponding UART byte offset.
     def test_word_addressing(self):
         b = UARTWishBone(word_addressed=True)
         kw = dict(cyc_i=True, stb_i=True, adr_i=2)

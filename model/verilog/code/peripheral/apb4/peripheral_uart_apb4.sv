@@ -1,16 +1,22 @@
+// UART register, FIFO, and serial-line model for APB4.
+
 module peripheral_uart_apb4 #(
-    parameter int CLOCK_HZ = 50000000,
-    parameter int DEFAULT_BAUD = 115200,
-    parameter int TX_DEPTH = 16,
-    parameter int RX_DEPTH = 16,
-    parameter int DEFAULT_FRAME = 8,
+    parameter int CLOCK_HZ           = 50000000,
+    parameter int DEFAULT_BAUD       = 115200,
+    parameter int TX_DEPTH           = 16,
+    parameter int RX_DEPTH           = 16,
+    parameter int DEFAULT_FRAME      = 8,
     parameter logic [31:0] BASE_ADDR = 32'h00000000
 ) (
     input logic pclk,
     input logic presetn,
+
+    // Serial pins and interrupt output.
     input logic uart_rx,
     output logic uart_tx,
     output logic irq,
+
+    // APB4 bus interface.
     input logic psel,
     input logic penable,
     input logic [31:0] paddr,
@@ -24,56 +30,75 @@ module peripheral_uart_apb4 #(
 );
     typedef logic [31:0] word_t;
     localparam word_t BASE_MAX = 32'hFFFFFFDC;
-    localparam int REG_DATA = 0;
-    localparam int REG_STATUS = 4;
-    localparam int REG_CONTROL = 8;
-    localparam int REG_BAUD = 12;
-    localparam int REG_FRAME = 16;
+
+    // Little-endian register offsets in bytes from BASE_ADDR.
+    localparam int REG_DATA       = 0;
+    localparam int REG_STATUS     = 4;
+    localparam int REG_CONTROL    = 8;
+    localparam int REG_BAUD       = 12;
+    localparam int REG_FRAME      = 16;
     localparam int REG_IRQ_ENABLE = 20;
     localparam int REG_IRQ_STATUS = 24;
     localparam int REG_FIFO_LEVEL = 28;
-    localparam int REG_ERRORS = 32;
-    localparam int RESP_OKAY = 0;
+    localparam int REG_ERRORS     = 32;
+
+    // Register access results translated by the bus interface.
+    localparam int RESP_OKAY   = 0;
     localparam int RESP_SLVERR = 2;
     localparam int RESP_DECERR = 3;
-    localparam int RX_IDLE = 0;
-    localparam int RX_START = 1;
-    localparam int RX_DATA = 2;
-    localparam int RX_PARITY = 3;
-    localparam int RX_STOP = 4;
+
+    // Receive state machine, including recovery after a low stop bit.
+    localparam int RX_IDLE      = 0;
+    localparam int RX_START     = 1;
+    localparam int RX_DATA      = 2;
+    localparam int RX_PARITY    = 3;
+    localparam int RX_STOP      = 4;
     localparam int RX_WAIT_HIGH = 5;
-    localparam int APB_IDLE = 0;
-    localparam int APB_SETUP = 1;
+
+    // APB4 transfer phase encodings.
+    localparam int APB_IDLE   = 0;
+    localparam int APB_SETUP  = 1;
     localparam int APB_ACCESS = 2;
-    localparam int SIZE_BYTE = 0;
-    localparam int SIZE_HALFWORD = 1;
-    localparam int SIZE_WORD = 2;
+
+    // Transfer size encodings and register and bus geometry.
+    localparam int SIZE_BYTE      = 0;
+    localparam int SIZE_HALFWORD  = 1;
+    localparam int SIZE_WORD      = 2;
     localparam int REGISTER_WIDTH = 32;
     localparam int REGISTER_COUNT = 9;
     localparam int BUS_BYTE_LANES = 4;
     localparam int BUS_DATA_WIDTH = 32;
     localparam int BUS_ADDR_WIDTH = 32;
-    // Byte offsets are relative to BASE_ADDR; the register layout is little-endian.
+
+    // Persistent state for the UART and its bus interface.
     typedef struct packed {
-        logic [TX_DEPTH-1:0][31:0] tx_fifo;
-        logic [RX_DEPTH-1:0][31:0] rx_fifo;
+        logic [TX_DEPTH - 1:0][31:0] tx_fifo;
+        logic [RX_DEPTH - 1:0][31:0] rx_fifo;
+
+        // UART configuration, interrupt enables, and sticky error flags.
         logic signed [31:0] control;
         logic signed [31:0] baud;
         logic signed [31:0] frame;
         logic signed [31:0] irq_enable;
         logic signed [31:0] errors;
+
+        // TX and RX FIFO read pointers, write pointers, and occupancy counts.
         logic signed [31:0] tr;
         logic signed [31:0] tw;
         logic signed [31:0] tc;
         logic signed [31:0] rr;
         logic signed [31:0] rw;
         logic signed [31:0] rc;
+
+        // Transmitter output, timing, and current frame.
         logic signed [31:0] tx_line;
         logic signed [31:0] tx_busy;
         logic signed [31:0] tx_phase;
         logic signed [31:0] tx_frame;
         logic signed [31:0] tx_length;
         logic signed [31:0] tx_index;
+
+        // Receiver state, timing, and partial frame.
         logic signed [31:0] rx_state;
         logic signed [31:0] rx_phase;
         logic signed [31:0] rx_data;
@@ -81,42 +106,59 @@ module peripheral_uart_apb4 #(
         logic signed [31:0] rx_stops;
         logic signed [31:0] rx_pe;
         logic signed [31:0] rx_fe;
+
+        // Saved APB4 setup phase and byte strobes.
         logic signed [31:0] setup;
         word_t address;
         logic signed [31:0] wr;
         word_t value;
         logic signed [31:0] mask;
     } state_t;
-    typedef struct packed { word_t data; int err; } result_t;
 
+    // Read data and completion status for one register access.
+    typedef struct packed {
+        word_t data;
+        int    err;
+    } result_t;
+
+    // Conversions, bit extraction, and bitwise operations for 32-bit register values.
     function automatic word_t word(input int n);
         return word_t'(n);
     endfunction
+
     function automatic int uint_small(input word_t v);
         return int'(v);
     endfunction
+
     function automatic word_t shl(input word_t v, input int n);
         return v << n;
     endfunction
+
     function automatic int pow2(input int n);
         return 32'd1 << n;
     endfunction
+
     function automatic int field(input word_t v, input int lo, input int width);
-        return int'((v >> lo) & ((32'h1 << width)-1));
+        return int'((v >> lo) & ((32'h1 << width) - 1));
     endfunction
+
     function automatic int bitval(input int n, input int k);
         return (n >> k) & 1;
     endfunction
+
     function automatic bit has(input int n, input int k);
-        return bitval(n,k) == 1;
+        return bitval(n, k) == 1;
     endfunction
-    function automatic int iand(input int a,b);
+
+    function automatic int iand(input int a, b);
         return a & b;
     endfunction
-    function automatic int ior(input int a,b);
+
+    function automatic int ior(input int a, b);
         return a | b;
     endfunction
 
+    // Map a byte address to its 32-bit register offset. Return -1 outside the register window.
     function automatic int decode(input word_t addr);
         word_t delta;
         if ((addr < BASE_ADDR)) begin
@@ -129,6 +171,7 @@ module peripheral_uart_apb4 #(
         return ((uint_small(delta) / 4) * 4);
     endfunction
 
+    // Select byte lanes from the address and transfer size. Return zero for an invalid size or alignment.
     function automatic int lanes(input word_t addr, input int size);
         int lo;
         int n;
@@ -143,6 +186,7 @@ module peripheral_uart_apb4 #(
         return ((pow2(n) - 1) * pow2(lo));
     endfunction
 
+    // Expand each selected byte lane into eight mask bits for register reads and writes.
     function automatic word_t byte_mask(input int m);
         word_t v;
         v = word(0);
@@ -154,6 +198,7 @@ module peripheral_uart_apb4 #(
         return v;
     endfunction
 
+    // Compute the parity bit over the configured data width. Mode 2 selects odd parity.
     function automatic int parity_bit(input int data, input int width, input int mode);
         int p;
         p = 0;
@@ -168,6 +213,7 @@ module peripheral_uart_apb4 #(
         return p;
     endfunction
 
+    // Advance a circular FIFO pointer, wrapping at the configured depth.
     function automatic int next_ptr(input int p, input int depth);
         if ((p == (depth - 1))) begin
             return 0;
@@ -175,6 +221,7 @@ module peripheral_uart_apb4 #(
         return (p + 1);
     endfunction
 
+    // Report FIFO availability, TX and RX activity, sticky errors, and complete TX drain.
     function automatic int status_value(input state_t s);
         int v;
         v = 0;
@@ -205,6 +252,7 @@ module peripheral_uart_apb4 #(
         return v;
     endfunction
 
+    // Report raw interrupt causes for RX data, TX FIFO empty, TX drain, and sticky errors.
     function automatic int irq_value(input state_t s);
         int v;
         v = 0;
@@ -223,6 +271,7 @@ module peripheral_uart_apb4 #(
         return v;
     endfunction
 
+    // Read a register value without side effects, including a look at the oldest RX entry.
     function automatic word_t peek_reg(input state_t s, input int offset);
         if ((offset == REG_DATA)) begin
             if ((s.rc > 0)) begin
@@ -249,6 +298,7 @@ module peripheral_uart_apb4 #(
             return word(irq_value(s));
         end
         if ((offset == REG_FIFO_LEVEL)) begin
+            // FIFO_LEVEL packs TX occupancy in the low half and RX occupancy in the high half.
             return (word(s.tc) | shl(word(s.rc), 16));
         end
         if ((offset == REG_ERRORS)) begin
@@ -257,6 +307,7 @@ module peripheral_uart_apb4 #(
         return word(0);
     endfunction
 
+    // Cancel the current transmission and drive the line idle. Queued TX entries are retained.
     task automatic abort_tx(inout state_t s);
         s.tx_line = 1;
         s.tx_busy = 0;
@@ -266,6 +317,7 @@ module peripheral_uart_apb4 #(
         s.tx_frame = 0;
     endtask
 
+    // Discard the partial RX frame and return the receiver to idle. Queued RX entries are retained.
     task automatic abort_rx(inout state_t s);
         s.rx_state = RX_IDLE;
         s.rx_phase = 0;
@@ -276,13 +328,21 @@ module peripheral_uart_apb4 #(
         s.rx_fe = 0;
     endtask
 
-    task automatic access_reg(inout state_t s, input word_t addr, input int wr, input word_t data, input int mask, out result_t result);
+    // Apply byte enables, register access rules, and FIFO side effects for one bus access.
+    task automatic access_reg(
+        inout state_t s,
+        input word_t addr,
+        input int wr,
+        input word_t data,
+        input int mask,
+        out result_t result
+    );
         int offset;
         word_t value;
         word_t m;
         int width;
         int parity;
-        // Decode before applying any side effect. Reads pop DATA exactly once.
+        // Reject unmapped addresses before any side effects. A DATA read pops an available RX entry.
         result.data = word(0);
         result.err = RESP_OKAY;
         offset = decode(addr);
@@ -302,6 +362,8 @@ module peripheral_uart_apb4 #(
         if ((mask == 0)) begin
             return;
         end
+
+        // A DATA write queues one character when a relevant byte lane is enabled.
         if ((offset == REG_DATA)) begin
             width = (s.frame % 16);
             if ((has(mask, 0) || ((width == 9) && has(mask, 1)))) begin
@@ -315,6 +377,8 @@ module peripheral_uart_apb4 #(
             end
             return;
         end
+
+        // Writing a one to a selected error bit clears it.
         if ((offset == REG_ERRORS)) begin
             s.errors = iand(s.errors, (15 - field((data & m), 0, 4)));
             return;
@@ -323,12 +387,15 @@ module peripheral_uart_apb4 #(
             result.err = RESP_SLVERR;
             return;
         end
+
+        // Merge enabled bytes before validating control and configuration writes.
         value = ((peek_reg(s, offset) & (~m)) | (data & m));
         if ((offset == REG_CONTROL)) begin
             if ((value > word(7))) begin
                 result.err = RESP_SLVERR;
                 return;
             end
+            // CONTROL bits 0, 1, and 2 enable TX, RX, and internal loopback respectively.
             s.control = uint_small(value);
             if ((!has(s.control, 0))) begin
                 abort_tx(s);
@@ -340,6 +407,8 @@ module peripheral_uart_apb4 #(
         if ((offset == REG_IRQ_ENABLE)) begin
             s.irq_enable = field(value, 0, 4);
         end
+
+        // Change baud or framing only when TX and RX are idle and both FIFOs are empty.
         if (((offset == REG_BAUD) || (offset == REG_FRAME))) begin
             if (((s.tx_busy == 1) || (s.tc != 0) || (s.rx_state != RX_IDLE) || (s.rc != 0))) begin
                 result.err = RESP_SLVERR;
@@ -352,6 +421,7 @@ module peripheral_uart_apb4 #(
                 end
                 s.baud = uint_small(value);
             end else begin
+                // FRAME encodes data width in bits 3:0, parity in bits 5:4, and two stop bits in bit 6.
                 width = field(value, 0, 4);
                 parity = field(value, 4, 2);
                 if (((value > word(127)) || (width < 5) || (width > 9) || (parity == 3))) begin
@@ -365,6 +435,7 @@ module peripheral_uart_apb4 #(
         end
     endtask
 
+    // Pop one TX entry and pack the start bit, LSB-first data, optional parity, and stop bits.
     task automatic start_tx(inout state_t s);
         int data;
         int width;
@@ -389,6 +460,7 @@ module peripheral_uart_apb4 #(
         s.tx_busy = 1;
     endtask
 
+    // Latch receive errors and enqueue the completed frame if the RX FIFO has room.
     task automatic finish_rx(inout state_t s, input int line);
         word_t v;
         if ((s.rx_pe == 1)) begin
@@ -400,24 +472,28 @@ module peripheral_uart_apb4 #(
         if ((s.rc == RX_DEPTH)) begin
             s.errors = ior(s.errors, 4);
         end else begin
+            // DATA bit 31 marks a valid entry. Bits 9 and 10 carry parity and framing errors.
             v = (shl(word(1), 31) | word(((s.rx_data + (512 * s.rx_pe)) + (1024 * s.rx_fe))));
             s.rx_fifo[s.rw] = v;
             s.rw = next_ptr(s.rw, RX_DEPTH);
             s.rc = (s.rc + 1);
         end
+
+        // Wait for the line to return high if the final stop sample was low.
         abort_rx(s);
         if ((line == 0)) begin
             s.rx_state = RX_WAIT_HIGH;
         end
     endtask
 
+    // Advance the independent receive and transmit timing on each peripheral clock.
     task automatic tick_uart(inout state_t s, input int rx);
         int line;
         int threshold;
         int width;
         int mode;
         int stops;
-        // Sample the previous TX value in loopback; RX and TX have independent phase accumulators.
+        // In loopback, sample TX before advancing the transmitter for this clock.
         line = rx;
         if (has(s.control, 2)) begin
             line = s.tx_line;
@@ -425,6 +501,8 @@ module peripheral_uart_apb4 #(
         width = (s.frame % 16);
         mode = ((s.frame / 16) % 4);
         stops = (1 + bitval(s.frame, 6));
+
+        // Receive a frame by sampling near the center of each bit.
         if (has(s.control, 1)) begin
             if ((s.rx_state == RX_WAIT_HIGH)) begin
                 if ((line == 1)) begin
@@ -437,6 +515,7 @@ module peripheral_uart_apb4 #(
                         s.rx_state = RX_START;
                     end
                 end else begin
+                    // Use a half-bit delay to confirm the start bit and full-bit delays thereafter.
                     s.rx_phase = (s.rx_phase + (2 * s.baud));
                     threshold = (2 * CLOCK_HZ);
                     if ((s.rx_state == RX_START)) begin
@@ -481,6 +560,8 @@ module peripheral_uart_apb4 #(
                 end
             end
         end
+
+        // Shift TX at each baud boundary and carry the phase remainder into queued frames.
         if (has(s.control, 0)) begin
             if ((s.tx_busy == 0)) begin
                 if ((s.tc > 0)) begin
@@ -506,6 +587,7 @@ module peripheral_uart_apb4 #(
         end
     endtask
 
+    // Clear the FIFOs and pending bus state, restore UART defaults, and idle the TX line.
     function automatic state_t reset_state();
         state_t s;
         s.control = 0;
@@ -537,12 +619,16 @@ module peripheral_uart_apb4 #(
         s.wr = 0;
         s.value = word(0);
         s.mask = 0;
+
+        // Clear both FIFO memories.
         for (int k = 0; k < TX_DEPTH; k++) begin
             s.tx_fifo[k] = 0;
         end
         for (int k = 0; k < RX_DEPTH; k++) begin
             s.rx_fifo[k] = word(0);
         end
+
+        // Enable TX and RX with loopback disabled and the line idle high.
         s.control = 3;
         s.baud = DEFAULT_BAUD;
         s.frame = DEFAULT_FRAME;
@@ -553,14 +639,20 @@ module peripheral_uart_apb4 #(
 `ifndef SYNTHESIS
     // Simulation-only independent frame encoder and receive scoreboard.
     class UARTFrameModel;
-        function automatic bit [12:0] encode(input int value, width, parity_mode, stop_count, output int length);
+        function automatic bit [12:0] encode(
+            input int value,
+            width,
+            parity_mode,
+            stop_count,
+            output int length
+        );
             bit [12:0] frame_bits;
             frame_bits = '1;
             frame_bits[0] = 1'b0;
             for (int k=0; k<width; k++) frame_bits[k+1] = (value >> k) & 1;
             length = 1 + width;
             if (parity_mode != 0) begin
-                frame_bits[length] = ^(value & ((1 << width)-1)) ^ (parity_mode == 2);
+                frame_bits[length] = ^(value & ((1 << width) - 1)) ^ (parity_mode == 2);
                 length++;
             end
             length += stop_count;
@@ -568,23 +660,33 @@ module peripheral_uart_apb4 #(
         endfunction
         task automatic check_word(input word_t observed, input int expected, width);
             assert (observed[31] && !observed[10] && !observed[9] &&
-                    ((observed & 32'h1ff) == (expected & ((1 << width)-1))))
+                    ((observed & 32'h1ff) == (expected & ((1 << width) - 1))))
                 else $error("UART receive mismatch: %08h expected %0h", observed, expected);
         endtask
     endclass
 `endif
     state_t q, next_state;
 `ifndef SYNTHESIS
+    // Validate UART timing, FIFO ranges, and the bus address configuration.
     initial begin
         assert (((CLOCK_HZ >= 8) && (CLOCK_HZ <= 900000000))) else $fatal(1, "Invalid UART or bus parameter");
-        assert (((DEFAULT_BAUD > 0) && (DEFAULT_BAUD <= (CLOCK_HZ / 8)))) else $fatal(1, "Invalid UART or bus parameter");
+        assert (((DEFAULT_BAUD > 0)
+            && (DEFAULT_BAUD <= (CLOCK_HZ / 8))))
+            else $fatal(1, "Invalid UART or bus parameter");
         assert (((TX_DEPTH >= 1) && (TX_DEPTH <= 65535))) else $fatal(1, "Invalid UART or bus parameter");
         assert (((RX_DEPTH >= 1) && (RX_DEPTH <= 65535))) else $fatal(1, "Invalid UART or bus parameter");
-        assert (((DEFAULT_FRAME >= 0) && (DEFAULT_FRAME <= 127) && ((DEFAULT_FRAME % 16) >= 5) && ((DEFAULT_FRAME % 16) <= 9) && (((DEFAULT_FRAME / 16) % 4) != 3))) else $fatal(1, "Invalid UART or bus parameter");
+        assert (((DEFAULT_FRAME >= 0)
+            && (DEFAULT_FRAME <= 127)
+            && ((DEFAULT_FRAME % 16) >= 5)
+            && ((DEFAULT_FRAME % 16) <= 9)
+            && (((DEFAULT_FRAME / 16) % 4) != 3)))
+            else $fatal(1, "Invalid UART or bus parameter");
         assert ((field(BASE_ADDR, 0, 2) == 0)) else $fatal(1, "Invalid UART or bus parameter");
         assert ((BASE_ADDR <= BASE_MAX)) else $fatal(1, "Invalid UART or bus parameter");
     end
 `endif
+
+    // Drive bus and UART outputs and compute the next state from the current clock cycle.
     always_comb begin : next_logic
         state_t s;
         result_t res;
@@ -603,6 +705,7 @@ module peripheral_uart_apb4 #(
         word_t p_prdata;
         int p_pready;
         int p_pslverr;
+
         p_presetn = int'(presetn);
         p_uart_rx = int'(uart_rx);
         p_uart_tx = 0;
@@ -624,10 +727,12 @@ module peripheral_uart_apb4 #(
         if ((p_presetn == 0)) begin
             s = reset_state();
         end else begin
+            // Drive TX from the stored line value and mask the raw interrupt causes.
             p_uart_tx = s.tx_line;
             if ((iand(irq_value(s), s.irq_enable) != 0)) begin
                 p_irq = 1;
             end
+
             // Capture SETUP and commit only in the ACCESS phase.
             // PPROT is accepted without enforcing an access policy.
             if ((p_psel == 0)) begin
@@ -640,6 +745,7 @@ module peripheral_uart_apb4 #(
                     s.value = p_pwdata;
                     s.mask = p_pstrb;
                 end else begin
+                    // Complete ACCESS from the saved SETUP values and return any access error.
                     p_pready = 1;
                     if (((s.setup == 0) || (lanes(s.address, 2) == 0))) begin
                         p_pslverr = 1;
@@ -657,8 +763,12 @@ module peripheral_uart_apb4 #(
                     s.setup = 0;
                 end
             end
+
+            // Advance UART timing after applying any register access for this cycle.
             tick_uart(s, p_uart_rx);
         end
+
+        // Publish the updated state and interface outputs.
         next_state = s;
         uart_tx = (p_uart_tx != 0);
         irq = (p_irq != 0);
@@ -666,8 +776,12 @@ module peripheral_uart_apb4 #(
         pready = (p_pready != 0);
         pslverr = (p_pslverr != 0);
     end
+
+    // Commit the next state on the clock edge and apply the interface reset.
     always_ff @(posedge pclk or negedge presetn) begin
-        if (presetn == 1'b0) q <= reset_state();
-        else q <= next_state;
+        if (presetn == 1'b0)
+            q <= reset_state();
+        else
+            q <= next_state;
     end
 endmodule
