@@ -1,21 +1,3 @@
-///////////////////////////////////////////////////////////////////////////////////
-//                                            __ _      _     _                  //
-//                                           / _(_)    | |   | |                 //
-//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 //
-//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 //
-//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 //
-//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 //
-//                  | |                                                          //
-//                  |_|                                                          //
-//                                                                               //
-//                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
-//                                                                               //
-///////////////////////////////////////////////////////////////////////////////////
-
-///////////////////////////////////////////////////////////////////////////////////
-//                                                                               //
 // Copyright (c) 2020-2024 by the author(s)                                      //
 //                                                                               //
 // Permission is hereby granted, free of charge, to any person obtaining a copy  //
@@ -42,16 +24,84 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include <stdio.h>
-#include <stdlib.h>
+#ifndef MPSOC_UART_BB_PERIPHERAL_DESIGN_H
+#define MPSOC_UART_BB_PERIPHERAL_DESIGN_H
 
-#define SIZE_IN 3
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
-#define SIZE_I_IN 3
-#define SIZE_J_IN 3
-#define SIZE_K_IN 3
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-double peripheral_scalar_adder(double, double);
-double peripheral_scalar_subtractor(double, double);
-double peripheral_scalar_multiplier(double, double);
-double peripheral_scalar_divider(double, double);
+typedef enum {
+    PERIPHERAL_OK = 0,
+    PERIPHERAL_ACCESS_ERROR = 2,
+    PERIPHERAL_DECODE_ERROR = 3,
+    PERIPHERAL_TIMEOUT = 4
+} peripheral_status;
+
+/* Options supplied when allocating an independent model instance. */
+typedef struct {
+    uint32_t base_addr;
+    unsigned wait_states, id_width, timeout;
+    bool word_addressed;
+    uint32_t clock_hz, baud_rate;
+    unsigned data_bits, parity, stop_bits;
+    size_t tx_depth, rx_depth;
+} peripheral_config;
+
+typedef struct peripheral_design peripheral_design;
+
+/* DATA reads pop RX. ERRORS is write-one-to-clear. */
+enum peripheral_register {
+    UART_DATA = 0,
+    UART_STATUS = 4,
+    UART_CONTROL = 8,
+    UART_BAUD = 12,
+    UART_FRAME = 16,
+    UART_IRQ_ENABLE = 20,
+    UART_IRQ_STATUS = 24,
+    UART_FIFO_LEVEL = 28,
+    UART_ERRORS = 32
+};
+
+enum peripheral_uart_control { UART_TX_ENABLE = 1, UART_RX_ENABLE = 2, UART_LOOPBACK = 4 };
+
+/* PER_ADDR is a 14-bit halfword address. PER_WE has one bit per byte lane. */
+typedef struct {
+    bool reset, per_en;
+    uint32_t per_addr, per_din;
+    unsigned per_we;
+    bool uart_rx;
+
+} peripheral_input;
+typedef struct {
+    uint16_t per_dout;
+    bool per_error;
+
+    bool uart_tx, irq;
+
+} peripheral_output;
+
+/* Create a zero-initialized model from validated options. NULL selects defaults. */
+peripheral_config peripheral_defaults(void);
+peripheral_design *peripheral_create(const peripheral_config *config);
+void peripheral_destroy(peripheral_design *model);
+
+/* Return outputs sampled on this cycle and then advance model state. */
+peripheral_output peripheral_tick(peripheral_design *model, peripheral_input input);
+
+/* Perform a blocking 1-, 2- or 4-byte bus access with right-justified data. */
+peripheral_status peripheral_transfer(peripheral_design *model, bool write, uint32_t offset,
+                                      unsigned bytes, uint32_t *value);
+
+/* Inspect a full MMIO word without side effects or advancing the model. */
+peripheral_status peripheral_peek(peripheral_design *model, uint32_t address, uint32_t *value);
+uint64_t peripheral_cycle(const peripheral_design *model);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* MPSOC_UART_BB_PERIPHERAL_DESIGN_H */

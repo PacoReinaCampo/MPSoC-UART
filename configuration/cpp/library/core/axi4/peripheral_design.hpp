@@ -1,21 +1,3 @@
-///////////////////////////////////////////////////////////////////////////////////
-//                                            __ _      _     _                  //
-//                                           / _(_)    | |   | |                 //
-//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 //
-//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 //
-//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 //
-//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 //
-//                  | |                                                          //
-//                  |_|                                                          //
-//                                                                               //
-//                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
-//                                                                               //
-///////////////////////////////////////////////////////////////////////////////////
-
-///////////////////////////////////////////////////////////////////////////////////
-//                                                                               //
 // Copyright (c) 2020-2024 by the author(s)                                      //
 //                                                                               //
 // Permission is hereby granted, free of charge, to any person obtaining a copy  //
@@ -42,20 +24,100 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include <iostream>
-#include <vector>
+#ifndef MPSOC_UART_AXI4_PERIPHERAL_DESIGN_HPP
+#define MPSOC_UART_AXI4_PERIPHERAL_DESIGN_HPP
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 
-using namespace std;
+namespace mpsoc
+{
+namespace uart
+{
+namespace axi4
+{
 
-double peripheral_scalar_adder(double, double);
-double peripheral_scalar_subtract(double, double);
-double peripheral_scalar_multiplier(double, double);
-double peripheral_scalar_divider(double, double);
-
-class ScalarArithmetic {
- public:
-  double peripheral_scalar_adder(double data_a_in, double data_b_in);
-  double peripheral_scalar_subtract(double data_a_in, double data_b_in);
-  double peripheral_scalar_multiplier(double data_a_in, double data_b_in);
-  double peripheral_scalar_divider(double data_a_in, double data_b_in);
+enum Status {
+    PERIPHERAL_OK = 0,
+    PERIPHERAL_ACCESS_ERROR = 2,
+    PERIPHERAL_DECODE_ERROR = 3,
+    PERIPHERAL_TIMEOUT = 4
 };
+
+/* Options supplied when allocating an independent model instance. */
+struct Config {
+    std::uint32_t base_addr{};
+    unsigned wait_states{}, id_width{}, timeout{};
+    bool word_addressed{};
+    std::uint32_t clock_hz{}, baud_rate{};
+    unsigned data_bits{}, parity{}, stop_bits{};
+    std::size_t tx_depth{}, rx_depth{};
+};
+
+/* DATA reads pop RX. ERRORS is write-one-to-clear. */
+enum Register {
+    UART_DATA = 0,
+    UART_STATUS = 4,
+    UART_CONTROL = 8,
+    UART_BAUD = 12,
+    UART_FRAME = 16,
+    UART_IRQ_ENABLE = 20,
+    UART_IRQ_STATUS = 24,
+    UART_FIFO_LEVEL = 28,
+    UART_ERRORS = 32
+};
+
+enum UartControl { UART_TX_ENABLE = 1, UART_RX_ENABLE = 2, UART_LOOPBACK = 4 };
+
+/* AXI4 accepts independent AW, W and AR handshakes and retains stalled responses. */
+struct Input {
+    bool reset{}, awvalid{}, awlock{}, wvalid{}, wlast{true}, bready{}, arvalid{}, arlock{},
+        rready{};
+    std::uint32_t awaddr{}, araddr{}, wdata{};
+    unsigned awid{}, awlen{}, awsize{2}, awburst{1}, wstrb{15}, arid{}, arlen{}, arsize{2},
+        arburst{1};
+    bool uart_rx{true};
+};
+struct Output {
+    bool awready{}, wready{}, bvalid{}, arready{}, rvalid{}, rlast{};
+    std::uint32_t rdata{};
+    unsigned bid{}, bresp{}, rid{}, rresp{};
+
+    bool uart_tx{}, irq{};
+};
+
+namespace detail
+{
+struct ModelState;
+}
+
+/* An independently owned peripheral and its AXI4 bus state. */
+class PeripheralDesign
+{
+  public:
+    static Config defaults() noexcept;
+
+    // Allocate the model and reject invalid configuration with std::invalid_argument.
+    explicit PeripheralDesign(const Config &config = defaults());
+    ~PeripheralDesign();
+
+    // Sample bus and peripheral outputs, then advance one clock.
+    Output tick(const Input &input = Input{});
+
+    // Drive a blocking 1-, 2- or 4-byte transfer with right-justified data.
+    // Call while the bus is idle. A failed read leaves value unchanged.
+    Status transfer(bool write, std::uint32_t offset, unsigned bytes, std::uint32_t &value);
+
+    // Inspect a word by absolute byte address without side effects or a clock edge.
+    Status peek(std::uint32_t address, std::uint32_t &value) const;
+    std::uint64_t cycle() const noexcept;
+
+  private:
+    std::unique_ptr<detail::ModelState> state_;
+};
+
+} // namespace axi4
+} // namespace uart
+} // namespace mpsoc
+
+#endif // MPSOC_UART_AXI4_PERIPHERAL_DESIGN_HPP

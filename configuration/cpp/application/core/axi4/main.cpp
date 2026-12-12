@@ -1,21 +1,3 @@
-///////////////////////////////////////////////////////////////////////////////////
-//                                            __ _      _     _                  //
-//                                           / _(_)    | |   | |                 //
-//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 //
-//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 //
-//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 //
-//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 //
-//                  | |                                                          //
-//                  |_|                                                          //
-//                                                                               //
-//                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
-//                                                                               //
-///////////////////////////////////////////////////////////////////////////////////
-
-///////////////////////////////////////////////////////////////////////////////////
-//                                                                               //
 // Copyright (c) 2020-2024 by the author(s)                                      //
 //                                                                               //
 // Permission is hereby granted, free of charge, to any person obtaining a copy  //
@@ -42,42 +24,79 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include <cassert>
-#include <iostream>
-#include <random>
+#include "../../../library/core/axi4/peripheral_design.hpp"
 
-#include "../../../library/bfm/ahb4/peripheral_design.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
 
-using namespace std;
+using namespace mpsoc::uart::axi4;
 
-int main() {
+#define CHECK(expression)                                                                          \
+    do {                                                                                           \
+        if (!(expression)) {                                                                       \
+            std::fprintf(stderr, "%s:%d: %s\n", "UART / AXI4", __LINE__, #expression);             \
+            return EXIT_FAILURE;                                                                   \
+        }                                                                                          \
+    } while (0)
 
-  std::random_device rd;
-  std::mt19937 gen(rd());
-  std::uniform_real_distribution<double> dis(0.0, 1.0);
+int main()
+{
+    bool rejected = false;
+    try {
+        auto invalid_config = PeripheralDesign::defaults();
+        invalid_config.base_addr |= 1;
+        PeripheralDesign invalid(invalid_config);
+    } catch (const std::invalid_argument &) {
+        rejected = true;
+    }
+    CHECK(rejected);
 
-  double data_a_in = dis(gen);
-  double data_b_in = dis(gen);
+    const Config config = PeripheralDesign::defaults();
+    PeripheralDesign model(config);
+    Input idle{};
+    std::uint32_t value;
 
-  double data_out;
+    CHECK(model.cycle() == 0);
+    idle.reset = true;
+    model.tick(idle);
+    idle.reset = false;
+    CHECK(model.cycle() == 1);
 
-  ScalarArithmetic Arithmetic;
+    idle.uart_rx = true;
+    value = UART_TX_ENABLE | UART_RX_ENABLE | UART_LOOPBACK;
+    CHECK(model.transfer(true, UART_CONTROL, 4, value) == PERIPHERAL_OK);
+    value = 1;
+    CHECK(model.transfer(true, UART_IRQ_ENABLE, 4, value) == PERIPHERAL_OK);
+    value = 0xa5;
+    CHECK(model.transfer(true, UART_DATA, 4, value) == PERIPHERAL_OK);
+    for (unsigned clock = 0; clock < 5000; ++clock)
+        model.tick(idle);
+    CHECK(model.tick(idle).irq);
+    CHECK(model.peek(config.base_addr + UART_DATA, value) == PERIPHERAL_OK);
+    CHECK(value == UINT32_C(0x800000a5));
+    CHECK(model.transfer(false, UART_DATA, 4, value) == PERIPHERAL_OK);
+    CHECK(value == UINT32_C(0x800000a5));
+    CHECK(!model.tick(idle).irq);
 
-  data_out = data_a_in + data_b_in;
+    /* Concurrent AW/W and AR handshakes can prepare both responses on one edge. */
+    Input concurrent{};
+    concurrent.uart_rx = true;
+    concurrent.awvalid = concurrent.wvalid = concurrent.arvalid = true;
+    concurrent.wlast = true;
+    concurrent.awaddr = concurrent.araddr = config.base_addr + UART_IRQ_ENABLE;
+    concurrent.awsize = concurrent.arsize = 2;
+    concurrent.awid = 32;
+    concurrent.arid = 33;
+    concurrent.wstrb = 15;
+    concurrent.wdata = 8;
+    Output channels = model.tick(concurrent);
+    CHECK(channels.awready && channels.wready && channels.arready);
+    channels = model.tick(idle);
+    CHECK(channels.bvalid && channels.rvalid && channels.rlast);
+    CHECK(channels.bresp == PERIPHERAL_OK && channels.rresp == PERIPHERAL_OK);
+    CHECK(channels.bid == 32 && channels.rid == 33 && channels.rdata == 8);
 
-  assert(Arithmetic.peripheral_scalar_adder(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in - data_b_in;
-
-  assert(Arithmetic.peripheral_scalar_subtract(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in * data_b_in;
-
-  assert(Arithmetic.peripheral_scalar_multiplier(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in / data_b_in;
-
-  assert(Arithmetic.peripheral_scalar_divider(data_a_in, data_b_in) == data_out);
-
-  return 0;
+    std::puts("UART / AXI4 passed");
+    return EXIT_SUCCESS;
 }
