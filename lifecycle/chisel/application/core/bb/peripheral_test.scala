@@ -1,13 +1,8 @@
-import chisel3._
+package lifecycle.uart.bb
 
-class HelloWorld extends Module {
-  val io = IO(new Bundle {
-    val out = Output(UInt(8.W))
-  })
+import chiseltest.RawTester
 
-  io.out := "helloworld".U
-}
-
-object HelloWorld extends App {
-  chisel3.Driver.execute(args, () => new HelloWorld)
+// Run the same end-to-end bus checks from a standalone entry point.
+object PeripheralApplication extends App {
+  RawTester.test(PeripheralChecks.design())(PeripheralChecks.run)
 }

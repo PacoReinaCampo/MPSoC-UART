@@ -1,59 +1,277 @@
-// An ALU is a minimal start for a processor.
-package simple
+package lifecycle.uart.ahb4
 
 import chisel3._
 import chisel3.util._
 
-// This is a very basic ALU example.
-class Bit extends Module {
+// Normalize each bus beat into a byte-masked access to the peripheral.
+class RegisterAccess extends Bundle {
+  val active = Output(Bool())
+  val commit = Output(Bool())
+  val write = Output(Bool())
+  val address = Output(UInt(32.W))
+  val data = Output(UInt(32.W))
+  val lanes = Output(UInt(4.W))
+  val readData = Input(UInt(32.W))
+  val response = Input(UInt(2.W))
+}
+
+object ByteLanes {
+  def mask(lanes: UInt): UInt = Cat((3 to 0 by -1).map(lane => Fill(8, lanes(lane))))
+
+  def aligned(address: UInt, size: UInt): Bool =
+    size === 0.U || (size === 1.U && !address(0)) ||
+      (size === 2.U && address(1, 0) === 0.U)
+
+  def select(address: UInt, size: UInt): UInt = {
+    val lanes = MuxLookup(size, 0.U(4.W))(Seq(0.U -> 1.U, 1.U -> 3.U, 2.U -> 15.U))
+    (lanes << address(1, 0))(3, 0)
+  }
+}
+
+class BusPort() extends Bundle {
+  val hsel = Input(Bool())
+  val haddr = Input(UInt(32.W))
+  val htrans = Input(UInt(2.W))
+  val hwrite = Input(Bool())
+  val hsize = Input(UInt(3.W))
+  val hburst = Input(UInt(3.W))
+  val hprot = Input(UInt(4.W))
+  val hmastlock = Input(Bool())
+  val hwdata = Input(UInt(32.W))
+  val hready = Input(Bool())
+  val hreadyout = Output(Bool())
+  val hresp = Output(Bool())
+  val hrdata = Output(UInt(32.W))
+}
+
+// A single protocol endpoint. Chisel reset clears pending bus transactions.
+class BusAdapter(waitStates: Int = 0) extends Module {
+  require(waitStates >= 0)
   val io = IO(new Bundle {
-    val fn = Input(UInt(2.W))
-    val a = Input(UInt(4.W))
-    val b = Input(UInt(4.W))
-    val result = Output(UInt(4.W))
+    val bus = new BusPort()
+    val register = new RegisterAccess
+  })
+  // Save address-phase signals and sample write data in the subsequent data phase.
+  val pending = RegInit(false.B)
+  val address = Reg(UInt(32.W))
+  val size = Reg(UInt(3.W))
+  val write = Reg(Bool())
+  val waitCount = RegInit(0.U(math.max(1, log2Ceil(waitStates + 1)).W))
+  val errorSecond = RegInit(false.B)
+  val active = !reset.asBool
+  val dataPhase = active && pending && waitCount === 0.U && !errorSecond
+  val aligned = ByteLanes.aligned(address, size)
+  val failing = dataPhase && (!aligned || io.register.response =/= 0.U)
+
+  io.register.active := dataPhase && aligned
+  io.register.commit := io.register.active && io.bus.hready && !failing
+  io.register.address := address
+  io.register.write := write
+  io.register.data := io.bus.hwdata
+  io.register.lanes := ByteLanes.select(address, size)
+  io.bus.hreadyout := active && (!pending || (waitCount === 0.U && !failing))
+  io.bus.hresp := active && (failing || errorSecond)
+  io.bus.hrdata := Mux(dataPhase && !write && !failing, io.register.readData, 0.U)
+
+  when(active && pending && waitCount =/= 0.U) {
+    waitCount := waitCount - 1.U
+  }
+  when(failing) { errorSecond := true.B }
+  when(io.bus.hreadyout && io.bus.hready) {
+    pending := io.bus.hsel && io.bus.htrans(1)
+    errorSecond := false.B
+    when(io.bus.hsel && io.bus.htrans(1)) {
+      address := io.bus.haddr
+      size := io.bus.hsize
+      write := io.bus.hwrite
+      waitCount := waitStates.U
+    }
+  }
+}
+
+// Bus reset clears protocol and peripheral state. RAM contents survive bus reset.
+class PeripheralDesign(baseAddress: BigInt = 0, clockHz: Int = 50000000, initialBaud: Int = 115200, txDepth: Int = 16, rxDepth: Int = 16, waitStates: Int = 0) extends Module {
+  require(baseAddress >= 0 && baseAddress % 4 == 0 && baseAddress < BigInt("4294967296"))
+  val io = IO(new Bundle {
+    val busReset = Input(Bool())
+    val bus = Vec(1, new BusPort())
+    val rx = Input(Bool())
+    val tx = Output(Bool())
+    val irq = Output(Bool())
   })
 
-  // Use shorter variable names
-  val fn = io.fn
-  val a = io.a
-  val b = io.b
-
-  val result = Wire(UInt(4.W))
-  // some default value is needed
-  result := 0.U
-
-  // The ALU selection
-  switch(fn) {
-    is(0.U) { result := a + b }
-    is(1.U) { result := a - b }
-    is(2.U) { result := a | b }
-    is(3.U) { result := a & b }
+  val activeReset = reset.asBool || io.busReset
+  val adapters = Seq.fill(1)(withReset(activeReset) { Module(new BusAdapter(waitStates)) })
+  for (port <- 0 until 1) {
+    adapters(port).io.bus <> io.bus(port)
   }
 
-  // Output on the LEDs
-  io.result := result
-}
+  withReset(activeReset) {
+    require(initialBaud > 0 && 8L * initialBaud <= clockHz)
+    require(txDepth >= 1 && txDepth <= 65535 && rxDepth >= 1 && rxDepth <= 65535)
+    val control = RegInit(3.U(3.W))
+    val baud = RegInit(initialBaud.U(32.W))
+    val format = RegInit(8.U(7.W))
+    val irqEnable = RegInit(0.U(4.W))
+    val errors = RegInit(0.U(4.W))
+    val clearErrors = WireDefault(0.U(4.W))
+    val txOverflow = WireDefault(false.B)
+    val depth = format(3, 0)
+    val parity = format(5, 4)
+    val stops = Mux(format(6), 2.U, 1.U)
+    val dataMask = ((1.U << depth) - 1.U)(8, 0)
 
-// A top level to wire FPGA buttons and LEDs to the ALU input and output.
-class BitTop extends Module {
-  val io = IO(new Bundle {
-    val sw = Input(UInt(10.W))
-    val led = Output(UInt(10.W))
-  })
+    val txQueue = Module(new Queue(UInt(9.W), txDepth))
+    val rxQueue = Module(new Queue(UInt(11.W), rxDepth))
+    txQueue.io.enq.valid := false.B
+    txQueue.io.enq.bits := 0.U
+    rxQueue.io.deq.ready := false.B
 
-  val alu = Module(new Bit())
+    // The transmitter uses a phase accumulator to retain fractional baud timing.
+    val txFrame = Reg(UInt(13.W))
+    val txBusy = RegInit(false.B)
+    val txIndex = RegInit(0.U(4.W))
+    val txPhase = RegInit(0.U(32.W))
+    val txLimit = 1.U + depth + parity.orR + stops
+    val txSum = txPhase +& baud
+    val txShift = txSum >= clockHz.U
+    val endFrame = txShift && txIndex + 1.U === txLimit
+    val txIdle = !txBusy && !txQueue.io.deq.valid
+    txQueue.io.deq.ready := control(0) && (!txBusy || endFrame)
+    io.tx := !control(0) || !txBusy || txFrame(txIndex)
 
-  // Map switches to the ALU input ports
-  alu.io.fn := io.sw(1, 0)
-  alu.io.a := io.sw(5, 2)
-  alu.io.b := io.sw(9, 6)
+    when(!control(0)) {
+      txBusy := false.B
+      txPhase := 0.U
+    }.otherwise {
+      when(txBusy) {
+        txPhase := Mux(txShift, txSum - clockHz.U, txSum)
+        when(txShift) { txIndex := txIndex + 1.U }
+        when(endFrame) { txBusy := false.B }
+      }
+      when(txQueue.io.deq.fire) {
+        val data = txQueue.io.deq.bits & dataMask
+        val serialParity = data.xorR ^ (parity === 2.U)
+        val tail = Mux(parity.orR, Cat(3.U(2.W), serialParity), 3.U(3.W))
+        txFrame := ((tail << (depth + 1.U)) | (data << 1))(12, 0)
+        when(!txBusy) { txPhase := 0.U }
+        txBusy := true.B
+        txIndex := 0.U
+      }
+    }
 
-  // And the result to the LEDs (with 0 extension)
-  io.led := alu.io.result
-}
+    // Sample the middle of the start bit, then sample subsequent bits one baud apart.
+    val rxIdle :: rxStart :: rxData :: rxParity :: rxStop :: rxWaitHigh :: Nil = Enum(6)
+    val rxState = RegInit(rxIdle)
+    val rxPhase = RegInit(0.U(33.W))
+    val rxWord = RegInit(0.U(9.W))
+    val rxIndex = RegInit(0.U(4.W))
+    val rxStops = RegInit(0.U(2.W))
+    val parityError = RegInit(false.B)
+    val framingError = RegInit(false.B)
+    val line = Mux(control(2), io.tx, io.rx)
+    val rxBusy = rxState =/= rxIdle && rxState =/= rxWaitHigh
+    val rxSum = rxPhase +& (baud << 1)
+    val threshold = Mux(rxState === rxStart, clockHz.U, (BigInt(clockHz) * 2).U)
+    val finished = control(1) && rxState === rxStop && rxSum >= threshold && rxStops + 1.U === stops
+    val badFrame = framingError || !line
+    rxQueue.io.enq.valid := finished
+    rxQueue.io.enq.bits := Cat(badFrame, parityError, rxWord)
 
-// Generate the Verilog code
-object BitMain extends App {
-  println("Generating the ALU hardware")
-  (new chisel3.stage.ChiselStage).emitVerilog(new BitTop(), Array("--target-dir", "generated"))
+    when(!control(1)) {
+      rxState := rxIdle
+    }.elsewhen(rxState === rxWaitHigh) {
+      when(line) { rxState := rxIdle }
+    }.elsewhen(rxState === rxIdle) {
+      when(!line) {
+        rxState := rxStart
+        rxPhase := 0.U
+        rxWord := 0.U
+        rxIndex := 0.U
+        rxStops := 0.U
+        parityError := false.B
+        framingError := false.B
+      }
+    }.otherwise {
+      rxPhase := Mux(rxSum >= threshold, rxSum - threshold, rxSum)
+      when(rxSum >= threshold) {
+        switch(rxState) {
+          is(rxStart) { rxState := Mux(line, rxIdle, rxData) }
+          is(rxData) {
+            rxWord := rxWord | (line.asUInt << rxIndex)(8, 0)
+            rxIndex := rxIndex + 1.U
+            when(rxIndex + 1.U === depth) { rxState := Mux(parity.orR, rxParity, rxStop) }
+          }
+          is(rxParity) {
+            parityError := line =/= (rxWord.xorR ^ (parity === 2.U))
+            rxState := rxStop
+          }
+          is(rxStop) {
+            framingError := badFrame
+            rxStops := rxStops + 1.U
+            when(finished) { rxState := Mux(line, rxIdle, rxWaitHigh) }
+          }
+        }
+      }
+    }
+
+    val rxReady = rxQueue.io.deq.valid
+    val txEmpty = !txQueue.io.deq.valid
+    val conditions = Cat(errors.orR, txIdle, txEmpty, rxReady)
+    val status = Cat(txIdle, errors.orR, !rxQueue.io.enq.ready, rxBusy,
+      txBusy, txEmpty, txQueue.io.enq.ready, rxReady)
+    val levels = Cat(rxQueue.io.count.pad(16), txQueue.io.count.pad(16))
+    errors := (errors & ~clearErrors) | Cat(txOverflow, finished && !rxQueue.io.enq.ready,
+      finished && badFrame, finished && parityError)
+    io.irq := (irqEnable & conditions).orR
+
+    for (port <- (0 until 1).reverse) {
+      val access = adapters(port).io.register
+      val address = access.address
+      val offset = (address - baseAddress.U(32.W)) & "hfffffffc".U
+      val mask = ByteLanes.mask(access.lanes)
+      val maskedData = access.data & mask
+      val write = access.commit && access.write && mask.orR
+      def merge(value: UInt): UInt = (value.pad(32) & ~mask) | maskedData
+      def outside(window: BigInt): Bool = {
+        require(baseAddress + window <= BigInt("4294967296"))
+        address < baseAddress.U || offset >= window.U
+      }
+
+      val current = MuxLookup(offset, 0.U(32.W))(Seq(
+        0.U -> Mux(rxReady, Cat(true.B, 0.U(20.W), rxQueue.io.deq.bits), 0.U),
+        4.U -> status, 8.U -> control, 12.U -> baud, 16.U -> format,
+        20.U -> irqEnable, 24.U -> conditions, 28.U -> levels, 32.U -> errors
+      ))
+      val next = merge(current)
+      val configurable = txIdle && rxState === rxIdle && !rxReady
+      val invalid = MuxLookup(offset, true.B)(Seq(
+        0.U -> false.B, 8.U -> (next > 7.U),
+        12.U -> (!configurable || next === 0.U || next > (clockHz / 8).U),
+        16.U -> (!configurable || next > 127.U || next(5, 4) === 3.U ||
+          next(3, 0) < 5.U || next(3, 0) > 9.U),
+        20.U -> false.B, 32.U -> false.B
+      ))
+      access.response := Mux(outside(36), 3.U,
+        Mux(access.write && mask.orR && invalid, 2.U, 0.U))
+      access.readData := current & mask
+      rxQueue.io.deq.ready := access.commit && !access.write && offset === 0.U && mask.orR
+
+      when(write) {
+        switch(offset) {
+          is(0.U) {
+            val dataLanes = access.lanes(0) || (depth === 9.U && access.lanes(1))
+            txQueue.io.enq.valid := dataLanes
+            txQueue.io.enq.bits := maskedData(8, 0) & dataMask
+            txOverflow := dataLanes && !txQueue.io.enq.ready
+          }
+          is(8.U) { control := next(2, 0) }
+          is(12.U) { baud := next }
+          is(16.U) { format := next(6, 0) }
+          is(20.U) { irqEnable := next(3, 0) }
+          is(32.U) { clearErrors := maskedData(3, 0) }
+        }
+      }
+    }
+  }
 }
