@@ -8,7 +8,7 @@
     <spirit:busInterface>
       <spirit:name>s_apb4</spirit:name>
       <spirit:busType spirit:vendor="xilinx.com" spirit:library="interface" spirit:name="apb" spirit:version="1.0"/>
-      <spirit:abstractionType spirit:vendor="xilinx.com" spirit:library="interface" spirit:name="apb_rtl" spirit:version="1.0"/>
+      <spirit:abstractionType spirit:vendor="queenfield.tech" spirit:library="interface" spirit:name="apb4_rtl" spirit:version="1.0"/>
       <spirit:slave>
         <spirit:memoryMapRef spirit:memoryMapRef="s_apb4"/>
       </spirit:slave>
@@ -471,11 +471,11 @@
       <xilinx:displayName>MPSoC UART APB4 (Verilog)</xilinx:displayName>
       <xilinx:definitionSource>package_project</xilinx:definitionSource>
       <xilinx:coreRevision>1</xilinx:coreRevision>
-      <xilinx:coreCreationDateTime>2026-12-18T23:32:24Z</xilinx:coreCreationDateTime>
+      <xilinx:coreCreationDateTime>2026-12-19T11:26:31Z</xilinx:coreCreationDateTime>
     </xilinx:coreExtensions>
     <xilinx:packagingInfo>
       <xilinx:xilinxVersion>2022.2</xilinx:xilinxVersion>
-      <xilinx:checksum xilinx:scope="busInterfaces" xilinx:value="3193c828"/>
+      <xilinx:checksum xilinx:scope="busInterfaces" xilinx:value="79ba34c9"/>
       <xilinx:checksum xilinx:scope="memoryMaps" xilinx:value="063d5ea3"/>
       <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="af7ae01a"/>
       <xilinx:checksum xilinx:scope="ports" xilinx:value="0120405e"/>
