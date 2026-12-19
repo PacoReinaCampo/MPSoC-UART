@@ -340,7 +340,7 @@ module peripheral_uart_apb4 #(
     end
   end
 
-  assign register_adr = {PADDR[2:0]};
+  assign register_adr = {PADDR[4:2]};
   // APB logic: we are always ready to capture the data into our regs
   // not supporting transfare failure
   assign PREADY       = 1'b1;

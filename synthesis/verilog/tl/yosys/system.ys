@@ -43,23 +43,20 @@
 ###################################################################################
 
 # read design
-read_verilog -sv ../../../../rtl/verilog/code/pkg/core/peripheral_uart_pkg.sv
-read_verilog -sv ../../../../rtl/verilog/code/pkg/peripheral/tl/peripheral_biu_pkg.sv
-
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/tl/peripheral_apb2ahb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_tl.sv
+read_verilog -sv ../../../../rtl/verilog/code/pkg/peripheral/tl/peripheral_tl_pkg.sv
 read_verilog -sv ../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_fifo.sv
 read_verilog -sv ../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_interrupt.sv
 read_verilog -sv ../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_rx.sv
 read_verilog -sv ../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_tx.sv
-
-read_verilog -sv peripheral_uart_synthesis.sv
+read_verilog -sv ../../../../rtl/verilog/code/peripheral/tl/peripheral_uart_tl.sv
 
 # elaborate design hierarchy
-hierarchy -check -top peripheral_uart_synthesis
+chparam -set TL_SRCW 4 peripheral_uart_tl
+hierarchy -check -top peripheral_uart_tl
 
 # improve design
 proc; opt; fsm; opt; memory; opt
+check -assert
 
 # map to internal cell library
 techmap; opt
@@ -72,6 +69,7 @@ abc -liberty cmos_cells.lib
 
 # clean
 clean
+stat
 
 # write synthesized design
 write_edif system.edif

@@ -38,8 +38,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-import peripheral_ahb4_pkg::*;
-
 module peripheral_uart_ahb4 #(
   parameter HADDR_SIZE = 32,
   parameter HDATA_SIZE = 32
@@ -226,9 +224,9 @@ module peripheral_uart_ahb4 #(
       ahb_write_q <= 1'b0;
       ahb_addr_q  <= 3'b000;
     end else if (HREADY) begin
-      ahb_valid_q <= HSEL && ((HTRANS == HTRANS_NONSEQ) || (HTRANS == HTRANS_SEQ));
+      ahb_valid_q <= HSEL && ((HTRANS == peripheral_ahb4_pkg::HTRANS_NONSEQ) || (HTRANS == peripheral_ahb4_pkg::HTRANS_SEQ));
       ahb_write_q <= HWRITE;
-      ahb_addr_q  <= HADDR[2:0];
+      ahb_addr_q  <= HADDR[4:2];
     end
   end
 
@@ -365,5 +363,5 @@ module peripheral_uart_ahb4 #(
 
   // Zero-wait-state AHB-Lite slave response
   assign HREADYOUT = 1'b1;
-  assign HRESP     = HRESP_OKAY;
+  assign HRESP     = peripheral_ahb4_pkg::HRESP_OKAY;
 endmodule

@@ -42,29 +42,31 @@
 ##                                                                               ##
 ###################################################################################
 
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/pkg/core/peripheral_uart_pkg.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/pkg/peripheral/axi4/peripheral_axi4_pkg.vhd
+set sources [list \
+  ../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd \
+  ../../../../rtl/vhdl/code/pkg/peripheral/axi4/peripheral_axi4_pkg.vhd \
+  ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_fifo.vhd \
+  ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_interrupt.vhd \
+  ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_rx.vhd \
+  ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_tx.vhd \
+  ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_axi4.vhd]
 
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_apb2ahb.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_axi4.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_fifo.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_interrupt.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_rx.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_uart_tx.vhd
-
-read_vhdl -vhdl2008 peripheral_uart_synthesis.vhd
+read_vhdl -vhdl2008 $sources
+read_vhdl -vhdl2008 ../ip/src/peripheral_uart_axi4_vhdl.vhd
 
 read_xdc system.xdc
 
-synth_design -part xc7z020-clg484-1 -top peripheral_uart_synthesis
+synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_uart_axi4_vhdl
 
 opt_design
 place_design
 route_design
 
-report_utilization
-report_timing
+report_utilization -file utilization.rpt
+report_timing_summary -file timing.rpt
 
 write_edif -force system.edif
-write_bitstream -force system.bit
+write_checkpoint -force system.dcp
+
+close_project
+source package.tcl

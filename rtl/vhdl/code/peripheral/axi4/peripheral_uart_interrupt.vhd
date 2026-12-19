@@ -114,7 +114,10 @@ begin
   processing_1 : process (all)
     variable iir_v : std_logic_vector(3 downto 0);
   begin
-    if (clr_int_i = "0000") then
+    -- Re-evaluate the receive interrupt from the current FIFO level.
+    if (iir_q = "1000") then
+      iir_v := "0001";
+    elsif (clr_int_i = "0000") then
       iir_v := iir_q;
     else
       iir_v := iir_q and not (clr_int_i);

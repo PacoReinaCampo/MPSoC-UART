@@ -404,7 +404,7 @@ begin
   tl_valid_op  <= tl_is_put or tl_is_get;
   tl_wr_en     <= tl_req_fire and (not a_corrupt_i) and tl_is_put and a_mask_i(0);
   tl_rd_en     <= tl_req_fire and (not a_corrupt_i) and tl_is_get;
-  register_adr <= a_address_i(2 downto 0);
+  register_adr <= a_address_i(4 downto 2);
 
   d_opcode_o  <= d_opcode_q;
   d_param_o   <= d_param_q;

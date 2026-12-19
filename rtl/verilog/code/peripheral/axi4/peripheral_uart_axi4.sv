@@ -38,8 +38,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-import peripheral_axi4_pkg::*;
-
 module peripheral_uart_axi4 #(
   parameter AXI_ID_WIDTH   = 4,
   parameter AXI_ADDR_WIDTH = 32,
@@ -125,7 +123,7 @@ module peripheral_uart_axi4 #(
   logic [AXI_ID_WIDTH  -1:0] aw_id_q;
   logic [               2:0] aw_addr_q;
   logic [               7:0] aw_len_q;
-  logic [               1:0] aw_burst_q;
+  logic [               2:0] aw_mask_q;
   logic [AXI_ID_WIDTH  -1:0] bid_q;
   logic [               1:0] bresp_q;
   logic                      bvalid_q;
@@ -135,7 +133,7 @@ module peripheral_uart_axi4 #(
   logic [AXI_ID_WIDTH  -1:0] ar_id_q;
   logic [               2:0] ar_addr_q;
   logic [               7:0] ar_len_q;
-  logic [               1:0] ar_burst_q;
+  logic [               2:0] ar_mask_q;
   logic [AXI_ID_WIDTH  -1:0] rid_q;
   logic [AXI_DATA_WIDTH-1:0] rdata_q;
   logic [               1:0] rresp_q;
@@ -293,9 +291,9 @@ module peripheral_uart_axi4 #(
       aw_id_q     <= {AXI_ID_WIDTH{1'b0}};
       aw_addr_q   <= 3'b000;
       aw_len_q    <= 8'h00;
-      aw_burst_q  <= 2'b00;
+      aw_mask_q   <= 3'b000;
       bid_q       <= {AXI_ID_WIDTH{1'b0}};
-      bresp_q     <= AXI_RESPONSE_OKAY;
+      bresp_q     <= peripheral_axi4_pkg::AXI_RESPONSE_OKAY;
       bvalid_q    <= 1'b0;
     end else begin
       if (bvalid_q && bready) begin
@@ -305,20 +303,23 @@ module peripheral_uart_axi4 #(
       if (awvalid && awready) begin
         aw_active_q <= 1'b1;
         aw_id_q     <= awid;
-        aw_addr_q   <= awaddr[2:0];
+        aw_addr_q   <= awaddr[4:2];
         aw_len_q    <= awlen;
-        aw_burst_q  <= awburst;
+        // Only the varying register bits advance on a WRAP burst.
+        case (awburst)
+          peripheral_axi4_pkg::AXI_BURST_TYPE_INCR: aw_mask_q <= 3'b111;
+          peripheral_axi4_pkg::AXI_BURST_TYPE_WRAP: aw_mask_q <= awlen[2:0];
+          default: aw_mask_q <= 3'b000;
+        endcase
       end else if (aw_active_q && wvalid && wready) begin
         if (wlast || (aw_len_q == 8'h00)) begin
           aw_active_q <= 1'b0;
           bid_q       <= aw_id_q;
-          bresp_q     <= AXI_RESPONSE_OKAY;
+          bresp_q     <= peripheral_axi4_pkg::AXI_RESPONSE_OKAY;
           bvalid_q    <= 1'b1;
         end else begin
-          aw_len_q <= aw_len_q - 8'h01;
-          if (aw_burst_q == AXI_BURST_TYPE_INCR) begin
-            aw_addr_q <= aw_addr_q + 3'd1;
-          end
+          aw_len_q  <= aw_len_q - 8'h01;
+          aw_addr_q <= (aw_addr_q & ~aw_mask_q) | ((aw_addr_q + 3'd1) & aw_mask_q);
         end
       end
     end
@@ -339,34 +340,37 @@ module peripheral_uart_axi4 #(
       ar_id_q     <= {AXI_ID_WIDTH{1'b0}};
       ar_addr_q   <= 3'b000;
       ar_len_q    <= 8'h00;
-      ar_burst_q  <= 2'b00;
+      ar_mask_q   <= 3'b000;
       rid_q       <= {AXI_ID_WIDTH{1'b0}};
       rdata_q     <= {AXI_DATA_WIDTH{1'b0}};
-      rresp_q     <= AXI_RESPONSE_OKAY;
+      rresp_q     <= peripheral_axi4_pkg::AXI_RESPONSE_OKAY;
       rlast_q     <= 1'b0;
       rvalid_q    <= 1'b0;
     end else begin
       if (arvalid && arready) begin
         ar_active_q <= 1'b1;
         ar_id_q     <= arid;
-        ar_addr_q   <= araddr[2:0];
+        ar_addr_q   <= araddr[4:2];
         ar_len_q    <= arlen;
-        ar_burst_q  <= arburst;
+        // Only the varying register bits advance on a WRAP burst.
+        case (arburst)
+          peripheral_axi4_pkg::AXI_BURST_TYPE_INCR: ar_mask_q <= 3'b111;
+          peripheral_axi4_pkg::AXI_BURST_TYPE_WRAP: ar_mask_q <= arlen[2:0];
+          default: ar_mask_q <= 3'b000;
+        endcase
       end
 
       if (axi_rd_en) begin
         rid_q    <= ar_id_q;
         rdata_q  <= {{(AXI_DATA_WIDTH - 8) {1'b0}}, rd_data_comb};
-        rresp_q  <= AXI_RESPONSE_OKAY;
+        rresp_q  <= peripheral_axi4_pkg::AXI_RESPONSE_OKAY;
         rlast_q  <= (ar_len_q == 8'h00);
         rvalid_q <= 1'b1;
         if (ar_len_q == 8'h00) begin
           ar_active_q <= 1'b0;
         end else begin
-          ar_len_q <= ar_len_q - 8'h01;
-          if (ar_burst_q == AXI_BURST_TYPE_INCR) begin
-            ar_addr_q <= ar_addr_q + 3'd1;
-          end
+          ar_len_q  <= ar_len_q - 8'h01;
+          ar_addr_q <= (ar_addr_q & ~ar_mask_q) | ((ar_addr_q + 3'd1) & ar_mask_q);
         end
       end else if (rvalid_q && rready) begin
         rvalid_q <= 1'b0;

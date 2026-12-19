@@ -250,7 +250,7 @@ architecture rtl of peripheral_uart_axi4 is
   signal aw_id_q     : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
   signal aw_addr_q   : std_logic_vector(2 downto 0);
   signal aw_len_q    : std_logic_vector(7 downto 0);
-  signal aw_burst_q  : std_logic_vector(1 downto 0);
+  signal aw_mask_q   : std_logic_vector(2 downto 0);
   signal bid_q       : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
   signal bresp_q     : std_logic_vector(1 downto 0);
   signal bvalid_q    : std_logic;
@@ -262,7 +262,7 @@ architecture rtl of peripheral_uart_axi4 is
   signal ar_id_q     : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
   signal ar_addr_q   : std_logic_vector(2 downto 0);
   signal ar_len_q    : std_logic_vector(7 downto 0);
-  signal ar_burst_q  : std_logic_vector(1 downto 0);
+  signal ar_mask_q   : std_logic_vector(2 downto 0);
   signal rid_q       : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
   signal rdata_q     : std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
   signal rresp_q     : std_logic_vector(1 downto 0);
@@ -443,7 +443,7 @@ begin
       aw_id_q     <= (others => '0');
       aw_addr_q   <= (others => '0');
       aw_len_q    <= (others => '0');
-      aw_burst_q  <= (others => '0');
+      aw_mask_q   <= (others => '0');
       bid_q       <= (others => '0');
       bresp_q     <= AXI_RESPONSE_OKAY;
       bvalid_q    <= '0';
@@ -455,9 +455,14 @@ begin
       if (awvalid = '1' and awready_s = '1') then
         aw_active_q <= '1';
         aw_id_q     <= awid;
-        aw_addr_q   <= awaddr(2 downto 0);
+        aw_addr_q   <= awaddr(4 downto 2);
         aw_len_q    <= awlen;
-        aw_burst_q  <= awburst;
+        -- Only the varying register bits advance on a WRAP burst.
+        case awburst is
+          when AXI_BURST_TYPE_INCR => aw_mask_q <= "111";
+          when AXI_BURST_TYPE_WRAP => aw_mask_q <= awlen(2 downto 0);
+          when others              => aw_mask_q <= "000";
+        end case;
       elsif (aw_active_q = '1' and wvalid = '1' and wready_s = '1') then
         if (wlast = '1' or aw_len_q = X"00") then
           aw_active_q <= '0';
@@ -465,10 +470,8 @@ begin
           bresp_q     <= AXI_RESPONSE_OKAY;
           bvalid_q    <= '1';
         else
-          aw_len_q <= std_logic_vector(unsigned(aw_len_q) - to_unsigned(1, 8));
-          if (aw_burst_q = AXI_BURST_TYPE_INCR) then
-            aw_addr_q <= std_logic_vector(unsigned(aw_addr_q) + to_unsigned(1, 3));
-          end if;
+          aw_len_q  <= std_logic_vector(unsigned(aw_len_q) - to_unsigned(1, 8));
+          aw_addr_q <= (aw_addr_q and not aw_mask_q) or (std_logic_vector(unsigned(aw_addr_q) + 1) and aw_mask_q);
         end if;
       end if;
     end if;
@@ -491,7 +494,7 @@ begin
       ar_id_q     <= (others => '0');
       ar_addr_q   <= (others => '0');
       ar_len_q    <= (others => '0');
-      ar_burst_q  <= (others => '0');
+      ar_mask_q   <= (others => '0');
       rid_q       <= (others => '0');
       rdata_q     <= (others => '0');
       rresp_q     <= AXI_RESPONSE_OKAY;
@@ -501,9 +504,14 @@ begin
       if (arvalid = '1' and arready_s = '1') then
         ar_active_q <= '1';
         ar_id_q     <= arid;
-        ar_addr_q   <= araddr(2 downto 0);
+        ar_addr_q   <= araddr(4 downto 2);
         ar_len_q    <= arlen;
-        ar_burst_q  <= arburst;
+        -- Only the varying register bits advance on a WRAP burst.
+        case arburst is
+          when AXI_BURST_TYPE_INCR => ar_mask_q <= "111";
+          when AXI_BURST_TYPE_WRAP => ar_mask_q <= arlen(2 downto 0);
+          when others              => ar_mask_q <= "000";
+        end case;
       end if;
 
       if (axi_rd_en = '1') then
@@ -515,10 +523,8 @@ begin
         if (ar_len_q = X"00") then
           ar_active_q <= '0';
         else
-          ar_len_q <= std_logic_vector(unsigned(ar_len_q) - to_unsigned(1, 8));
-          if (ar_burst_q = AXI_BURST_TYPE_INCR) then
-            ar_addr_q <= std_logic_vector(unsigned(ar_addr_q) + to_unsigned(1, 3));
-          end if;
+          ar_len_q  <= std_logic_vector(unsigned(ar_len_q) - to_unsigned(1, 8));
+          ar_addr_q <= (ar_addr_q and not ar_mask_q) or (std_logic_vector(unsigned(ar_addr_q) + 1) and ar_mask_q);
         end if;
       elsif (rvalid_q = '1' and rready = '1') then
         rvalid_q <= '0';

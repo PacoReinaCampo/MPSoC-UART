@@ -484,7 +484,7 @@ begin
     end if;
   end process;
 
-  register_adr <= (PADDR(2 downto 0));
+  register_adr <= (PADDR(4 downto 2));
   -- APB logic: we are always ready to capture the data into our regs
   -- not supporting transfare failure
   PREADY       <= '1';

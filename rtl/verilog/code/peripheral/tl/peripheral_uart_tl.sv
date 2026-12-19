@@ -38,8 +38,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-import peripheral_tl_pkg::*;
-
 module peripheral_uart_tl #(
   parameter TL_AW    = 32,
   parameter TL_DW    = 32,
@@ -253,12 +251,12 @@ module peripheral_uart_tl #(
   // Native TileLink TL-UL Handshake & Decode
   assign a_ready_o    = ~d_valid_q;
   assign tl_req_fire  = a_valid_i && a_ready_o;
-  assign tl_is_put    = (a_opcode_i == TL_A_PUT_FULL_DATA) || (a_opcode_i == TL_A_PUT_PARTIAL_DATA);
-  assign tl_is_get    = (a_opcode_i == TL_A_GET);
+  assign tl_is_put    = (a_opcode_i == peripheral_tl_pkg::TL_A_PUT_FULL_DATA) || (a_opcode_i == peripheral_tl_pkg::TL_A_PUT_PARTIAL_DATA);
+  assign tl_is_get    = (a_opcode_i == peripheral_tl_pkg::TL_A_GET);
   assign tl_valid_op  = tl_is_put || tl_is_get;
   assign tl_wr_en     = tl_req_fire && ~a_corrupt_i && tl_is_put && a_mask_i[0];
   assign tl_rd_en     = tl_req_fire && ~a_corrupt_i && tl_is_get;
-  assign register_adr = a_address_i[2:0];
+  assign register_adr = a_address_i[4:2];
 
   assign d_opcode_o   = d_opcode_q;
   assign d_param_o    = d_param_q;
@@ -272,7 +270,7 @@ module peripheral_uart_tl #(
 
   always @(posedge clk_i, negedge rstn_i) begin
     if (~rstn_i) begin
-      d_opcode_q  <= TL_D_ACCESS_ACK;
+      d_opcode_q  <= peripheral_tl_pkg::TL_D_ACCESS_ACK;
       d_param_q   <= 2'b00;
       d_size_q    <= {TL_SZW{1'b0}};
       d_source_q  <= {TL_SRCW{1'b0}};
@@ -283,7 +281,7 @@ module peripheral_uart_tl #(
       d_valid_q   <= 1'b0;
     end else begin
       if (tl_req_fire) begin
-        d_opcode_q  <= tl_is_get ? TL_D_ACCESS_ACK_DATA : TL_D_ACCESS_ACK;
+        d_opcode_q  <= tl_is_get ? peripheral_tl_pkg::TL_D_ACCESS_ACK_DATA : peripheral_tl_pkg::TL_D_ACCESS_ACK;
         d_param_q   <= 2'b00;
         d_size_q    <= a_size_i;
         d_source_q  <= a_source_i;

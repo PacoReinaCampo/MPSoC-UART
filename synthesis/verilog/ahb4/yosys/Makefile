@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-SPRAM CPU                                                  ##
+##              MPSoC-UART CPU                                                   ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -42,10 +42,12 @@
 ##                                                                               ##
 ###################################################################################
 
+.PHONY: all synthesize clean
+
 all: synthesize
 
 synthesize:
 	yosys -s system.ys
 
 clean:
-	rm -rf *.edif
+	rm -f system.edif abc.history

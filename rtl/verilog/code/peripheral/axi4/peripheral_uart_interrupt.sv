@@ -102,7 +102,10 @@ module peripheral_uart_interrupt #(
   end
 
   always @(*) begin
-    if (clr_int_i == 4'b0) begin
+    // Re-evaluate the receive interrupt from the current FIFO level.
+    if (iir_q == 4'b1000) begin
+      iir_n = 4'b0001;
+    end else if (clr_int_i == 4'b0) begin
       iir_n = iir_q;
     end else begin
       iir_n = iir_q & ~(clr_int_i);

@@ -375,7 +375,7 @@ begin
       if (HREADY = '1') then
         ahb_valid_q <= HSEL and to_stdlogic((HTRANS = HTRANS_NONSEQ) or (HTRANS = HTRANS_SEQ));
         ahb_write_q <= HWRITE;
-        ahb_addr_q  <= HADDR(2 downto 0);
+        ahb_addr_q  <= HADDR(4 downto 2);
       end if;
     end if;
   end process;

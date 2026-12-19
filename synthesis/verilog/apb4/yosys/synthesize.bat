@@ -43,7 +43,8 @@
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 @echo off
-call ../../../../settings64_yosys.bat
+cd /d "%~dp0" || exit /b 1
+call ..\..\..\..\settings64_yosys.bat
 
 yosys -s system.ys
-pause
+exit /b %errorlevel%

@@ -43,15 +43,14 @@
 ###################################################################################
 
 # read design
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/bb/main/peripheral_uart_bb.sv
-
-read_verilog -sv peripheral_uart_synthesis.sv
+read_verilog -sv ../../../../rtl/verilog/code/peripheral/bb/peripheral_uart_bb.sv
 
 # elaborate design hierarchy
-hierarchy -check -top peripheral_uart_synthesis
+hierarchy -check -top peripheral_uart_bb
 
 # improve design
 proc; opt; fsm; opt; memory; opt
+check -assert
 
 # map to internal cell library
 techmap; opt
@@ -64,6 +63,7 @@ abc -liberty cmos_cells.lib
 
 # clean
 clean
+stat
 
 # write synthesized design
 write_edif system.edif

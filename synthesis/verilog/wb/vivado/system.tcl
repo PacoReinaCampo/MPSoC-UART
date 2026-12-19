@@ -42,31 +42,33 @@
 ##                                                                               ##
 ###################################################################################
 
-read_verilog -sv ../../../../rtl/verilog/code/pkg/core/peripheral_uart_pkg.sv
-read_verilog -sv ../../../../rtl/verilog/code/pkg/peripheral/wb/peripheral_wb_pkg.sv
+set_property include_dirs [list ../../../../rtl/verilog/code/pkg/core] [current_fileset]
 
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_raminfr_wb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_bridge_wb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_receiver_wb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_regs_wb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_rfifo_wb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_sync_flops_wb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_tfifo_wb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_transmitter_wb.sv
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_wb.sv
+set sources [list \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_raminfr_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_bridge_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_sync_flops_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_rfifo_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_tfifo_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_receiver_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_transmitter_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_regs_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_uart_wb.sv]
 
-read_verilog -sv peripheral_uart_synthesis.sv
-
+read_verilog -sv $sources
 read_xdc system.xdc
 
-synth_design -part xc7z020-clg484-1 -top peripheral_uart_synthesis
+synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_uart_wb
 
 opt_design
 place_design
 route_design
 
-report_utilization
-report_timing
+report_utilization -file utilization.rpt
+report_timing_summary -file timing.rpt
 
 write_edif -force system.edif
-write_bitstream -force system.bit
+write_checkpoint -force system.dcp
+
+close_project
+source package.tcl
