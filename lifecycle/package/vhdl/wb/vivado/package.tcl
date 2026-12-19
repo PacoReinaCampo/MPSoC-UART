@@ -43,35 +43,46 @@
 ###################################################################################
 
 # Package the Wishbone peripheral and its RTL sources.
-set ip_dir [file normalize ../ip]
+set script_dir [file dirname [file normalize [info script]]]
+set ip_dir [file normalize $script_dir/../ip]
+set rtl_dir [file normalize $script_dir/../../../../../rtl]
+
+set sources [list \
+  $rtl_dir/vhdl/code/pkg/core/vhdl_pkg.vhd \
+  $rtl_dir/vhdl/code/pkg/core/peripheral_uart_pkg.vhd \
+  $rtl_dir/vhdl/code/pkg/peripheral/wb/peripheral_wb_pkg.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_raminfr_wb.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_uart_bridge_wb.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_uart_sync_flops_wb.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_uart_rfifo_wb.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_uart_tfifo_wb.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_uart_receiver_wb.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_uart_transmitter_wb.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_uart_regs_wb.vhd \
+  $rtl_dir/vhdl/code/peripheral/wb/peripheral_uart_wb.vhd]
+
 file mkdir $ip_dir/src
-set top peripheral_uart_wb_verilog
+set top peripheral_uart_wb_vhdl
 
 create_project -in_memory -part xc7z020clg484-1
-set_property target_language Verilog [current_project]
+set_property target_language VHDL [current_project]
 set_property ip_repo_paths [list $ip_dir/interfaces] [current_project]
 update_ip_catalog
-
-set headers [list ../../../../rtl/verilog/code/pkg/core/peripheral_uart_pkg.sv]
-foreach header $headers {
-  file copy -force $header $ip_dir/src
-  set file_name [file tail $header]
-  add_files -norecurse $ip_dir/src/$file_name
-  set_property file_type {Verilog Header} [get_files $file_name]
-}
 
 foreach source_file $sources {
   file copy -force $source_file $ip_dir/src
   add_files -norecurse $ip_dir/src/[file tail $source_file]
 }
-add_files -norecurse $ip_dir/src/$top.v
+add_files -norecurse $ip_dir/src/$top.vhd
+set_property file_type {VHDL 2008} [get_files *.vhd]
+set_property file_type VHDL [get_files $top.vhd]
 set_property top $top [current_fileset]
 update_compile_order -fileset sources_1
 
 ipx::package_project -root_dir $ip_dir -vendor queenfield.tech -library peripheral -taxonomy /UserIP -force_update_compile_order -force
 set core [ipx::current_core]
 set_property name $top $core
-set_property display_name {MPSoC UART WB (Verilog)} $core
+set_property display_name {MPSoC UART WB (VHDL)} $core
 set_property description {UART with Wishbone interfaces} $core
 
 # Replace inferred interfaces with the exact port maps of this configuration.
@@ -118,6 +129,15 @@ set_property interface_mode slave $clock
 set_property physical_name wb_clk_i [ipx::add_port_map CLK $clock]
 set_property value s_wb [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
 set_property value wb_rst_i [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
+
+# The wrapper and its dependencies use VHDL-2008.
+foreach group [ipx::get_file_groups -of_objects $core] {
+  foreach file [ipx::get_files -of_objects $group] {
+    if {[file tail [get_property name $file]] eq "$top.vhd"} {
+      set_property type vhdlSource-2008 $file
+    }
+  }
+}
 
 ipx::create_xgui_files $core
 ipx::update_checksums $core

@@ -42,13 +42,25 @@
 ##                                                                               ##
 ###################################################################################
 
-# Package the AHB4 peripheral and its RTL sources.
-set ip_dir [file normalize ../ip]
+# Package the TileLink peripheral and its RTL sources.
+set script_dir [file dirname [file normalize [info script]]]
+set ip_dir [file normalize $script_dir/../ip]
+set rtl_dir [file normalize $script_dir/../../../../../rtl]
+
+set sources [list \
+  $rtl_dir/vhdl/code/pkg/core/vhdl_pkg.vhd \
+  $rtl_dir/vhdl/code/pkg/peripheral/tl/peripheral_tl_pkg.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_uart_fifo.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_uart_interrupt.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_uart_rx.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_uart_tx.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_uart_tl.vhd]
+
 file mkdir $ip_dir/src
-set top peripheral_uart_ahb4_verilog
+set top peripheral_uart_tl_vhdl
 
 create_project -in_memory -part xc7z020clg484-1
-set_property target_language Verilog [current_project]
+set_property target_language VHDL [current_project]
 set_property ip_repo_paths [list $ip_dir/interfaces] [current_project]
 update_ip_catalog
 
@@ -56,15 +68,17 @@ foreach source_file $sources {
   file copy -force $source_file $ip_dir/src
   add_files -norecurse $ip_dir/src/[file tail $source_file]
 }
-add_files -norecurse $ip_dir/src/$top.v
+add_files -norecurse $ip_dir/src/$top.vhd
+set_property file_type {VHDL 2008} [get_files *.vhd]
+set_property file_type VHDL [get_files $top.vhd]
 set_property top $top [current_fileset]
 update_compile_order -fileset sources_1
 
 ipx::package_project -root_dir $ip_dir -vendor queenfield.tech -library peripheral -taxonomy /UserIP -force_update_compile_order -force
 set core [ipx::current_core]
 set_property name $top $core
-set_property display_name {MPSoC UART AHB4 (Verilog)} $core
-set_property description {UART with AHB4 interfaces} $core
+set_property display_name {MPSoC UART TL (VHDL)} $core
+set_property description {UART with TileLink interfaces} $core
 
 # Replace inferred interfaces with the exact port maps of this configuration.
 foreach item [ipx::get_bus_interfaces -of_objects $core] {
@@ -77,50 +91,60 @@ foreach item [ipx::get_address_spaces -of_objects $core] {
   ipx::remove_address_space [get_property name $item] $core
 }
 
-foreach name {s_ahb4} {
+foreach name {s_tl} {
   set bus [ipx::add_bus_interface $name $core]
-  set_property bus_type_vlnv xilinx.com:interface:ahblite:2.0 $bus
-  set_property abstraction_type_vlnv queenfield.tech:interface:ahb4_rtl:1.0 $bus
+  set_property bus_type_vlnv queenfield.tech:interface:tl:1.0 $bus
+  set_property abstraction_type_vlnv queenfield.tech:interface:tl_rtl:1.0 $bus
   set_property interface_mode slave $bus
   foreach {logical physical} {
-    HADDR           haddr
-    SEL             hsel
-    HWDATA          hwdata
-    HRDATA          hrdata
-    HWRITE          hwrite
-    HSIZE           hsize
-    HBURST          hburst
-    HPROT           hprot
-    HTRANS          htrans
-    HMASTLOCK       hmastlock
-    HREADY_IN       hready
-    HREADY_OUT      hreadyout
-    HRESP           hresp
+    A_OPCODE        a_opcode
+    A_PARAM         a_param
+    A_SIZE          a_size
+    A_SOURCE        a_source
+    A_ADDRESS       a_address
+    A_MASK          a_mask
+    A_DATA          a_data
+    A_CORRUPT       a_corrupt
+    A_VALID         a_valid
+    A_READY         a_ready
+    D_OPCODE        d_opcode
+    D_PARAM         d_param
+    D_SIZE          d_size
+    D_SOURCE        d_source
+    D_SINK          d_sink
+    D_DENIED        d_denied
+    D_DATA          d_data
+    D_CORRUPT       d_corrupt
+    D_VALID         d_valid
+    D_READY         d_ready
   } {
     set_property physical_name ${name}_$physical [ipx::add_port_map $logical $bus]
   }
-  set map [ipx::add_memory_map $name $core]
-  set_property slave_memory_map_ref $name $bus
-  set block [ipx::add_address_block reg0 $map]
-  set_property base_address 0 $block
-  set_property width 32 $block
-  set_property range 4096 $block
 }
 
-set reset [ipx::add_bus_interface HRESETn $core]
+set reset [ipx::add_bus_interface rstn_i $core]
 set_property bus_type_vlnv xilinx.com:signal:reset:1.0 $reset
 set_property abstraction_type_vlnv xilinx.com:signal:reset_rtl:1.0 $reset
 set_property interface_mode slave $reset
-set_property physical_name HRESETn [ipx::add_port_map RST $reset]
+set_property physical_name rstn_i [ipx::add_port_map RST $reset]
 set_property value ACTIVE_LOW [ipx::add_bus_parameter POLARITY $reset]
 
-set clock [ipx::add_bus_interface HCLK $core]
+set clock [ipx::add_bus_interface clk_i $core]
 set_property bus_type_vlnv xilinx.com:signal:clock:1.0 $clock
 set_property abstraction_type_vlnv xilinx.com:signal:clock_rtl:1.0 $clock
 set_property interface_mode slave $clock
-set_property physical_name HCLK [ipx::add_port_map CLK $clock]
-set_property value s_ahb4 [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
-set_property value HRESETn [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
+set_property physical_name clk_i [ipx::add_port_map CLK $clock]
+set_property value s_tl [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
+set_property value rstn_i [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
+
+# The wrapper and its dependencies use VHDL-2008.
+foreach group [ipx::get_file_groups -of_objects $core] {
+  foreach file [ipx::get_files -of_objects $group] {
+    if {[file tail [get_property name $file]] eq "$top.vhd"} {
+      set_property type vhdlSource-2008 $file
+    }
+  }
+}
 
 ipx::create_xgui_files $core
 ipx::update_checksums $core
