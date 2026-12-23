@@ -39,12 +39,15 @@
 //   Jacob Gorban <gorban@opencores.org>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-// Following is the Verilog code for a dual-port RAM with asynchronous read. 
+// Following is the Verilog code for a dual-port RAM with asynchronous read.
+// Dual-port storage with synchronous writes and asynchronous reads.
 module peripheral_raminfr_wb #(
+  // Memory address width, data width and word count.
   parameter ADDR_WIDTH = 4,
   parameter DATA_WIDTH = 8,
   parameter DEPTH      = 16
 ) (
+  // Clock and associated data and control pins.
   input                   clk,
   input                   we,
   input  [ADDR_WIDTH-1:0] a,
@@ -58,17 +61,19 @@ module peripheral_raminfr_wb #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Word storage shared by the read and write ports.
   reg [DATA_WIDTH-1:0] ram[DEPTH-1:0];
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge clk) begin
+  // Write one addressed word on an enabled rising edge.
+  always @(posedge clk) begin : p_write_memory
     if (we) begin
       ram[a] <= di;
     end
   end
-  //  assign spo = ram[a];   
+  //  assign spo = ram[a];
   assign dpo = ram[dpra];
 endmodule

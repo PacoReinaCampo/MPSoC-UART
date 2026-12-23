@@ -38,16 +38,24 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Translate transaction fields into Backbone bus transfers.
 class peripheral_driver;
+  // Virtual interface bound to the simulated bus.
   virtual peripheral_design_if vif;
+  // FIFO of stimulus requests awaiting the driver.
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(mailbox #(peripheral_transaction) generator_to_driver, virtual peripheral_design_if vif);
+  // Bind the request mailbox and virtual interface.
+  function new(input mailbox#(peripheral_transaction) generator_to_driver,  // Stimulus requests.
+               input virtual peripheral_design_if vif  // Shared bus interface.
+                 );
     this.generator_to_driver = generator_to_driver;
-    this.vif = vif;
+    this.vif                 = vif;
   endfunction
 
+  // Drive each queued transfer on the Backbone interface.
   task run();
+    // Request currently driven on the bus.
     peripheral_transaction tr;
     forever begin
       generator_to_driver.get(tr);
@@ -58,8 +66,8 @@ class peripheral_driver;
       vif.per_we   = tr.is_write ? tr.strb : 2'b00;
       @(posedge vif.mclk);
       @(negedge vif.mclk);
-      vif.per_en   = 1'b0;
-      vif.per_we   = 2'b00;
+      vif.per_en = 1'b0;
+      vif.per_we = 2'b00;
     end
   endtask
 endclass

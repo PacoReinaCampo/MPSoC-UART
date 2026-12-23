@@ -41,9 +41,20 @@
 
 import peripheral_apb4_pkg::*;
 
+// Drive APB4 transactions and check responses from the UART.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic pclk
 );
+  // UART register offsets, including aliases controlled by DLAB.
+  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
+  localparam [31:0] REG_IER_DLM = 32'h0000_0004;
+  localparam [31:0] REG_IIR_FCR = 32'h0000_0008;
+  localparam [31:0] REG_LCR = 32'h0000_000C;
+  localparam [31:0] REG_LSR = 32'h0000_0014;
+  localparam [31:0] REG_SCR = 32'h0000_001C;
+
+  // Reset, setup and access controls, write strobes and slave response.
   logic                  presetn;
   logic [PADDR_SIZE-1:0] paddr;
   logic [           2:0] pprot;
@@ -56,13 +67,7 @@ interface peripheral_design_if (
   logic [PDATA_SIZE-1:0] prdata;
   logic                  pslverr;
 
-  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
-  localparam [31:0] REG_IER_DLM     = 32'h0000_0004;
-  localparam [31:0] REG_IIR_FCR     = 32'h0000_0008;
-  localparam [31:0] REG_LCR         = 32'h0000_000C;
-  localparam [31:0] REG_LSR         = 32'h0000_0014;
-  localparam [31:0] REG_SCR         = 32'h0000_001C;
-
+  // Initialize the bus and release reset on a falling clock edge.
   task automatic reset_bus;
     presetn = 1'b0;
     paddr   = '0;
@@ -77,7 +82,11 @@ interface peripheral_design_if (
     repeat (2) @(negedge pclk);
   endtask
 
-  task automatic write_word(input logic [PADDR_SIZE-1:0] address, input logic [PDATA_SIZE-1:0] value);
+  // Issue a single write and check the response.
+  task automatic write_word(input logic [PADDR_SIZE-1:0] address,  // Target address.
+                            input logic [PDATA_SIZE-1:0] value  // Write payload.
+                              );
+    // Timeout counter and transfer completion flags.
     int cycles;
     bit responded;
     @(negedge pclk);
@@ -95,8 +104,7 @@ interface peripheral_design_if (
       @(posedge pclk);
       if (pready === 1'b1) begin
         responded = 1'b1;
-        if (pslverr !== PSLVERR_OKAY)
-          $fatal(1, "APB4 UART write error at %h", address);
+        if (pslverr !== PSLVERR_OKAY) $fatal(1, "APB4 UART write error at %h", address);
       end
     end
     if (!responded) $fatal(1, "APB4 UART write timeout at %h", address);
@@ -105,7 +113,11 @@ interface peripheral_design_if (
     penable = 1'b0;
   endtask
 
-  task automatic read_word(input logic [PADDR_SIZE-1:0] address, output logic [PDATA_SIZE-1:0] data_out);
+  // Read one word and check the response.
+  task automatic read_word(input logic [PADDR_SIZE-1:0] address,  // Target address.
+                           output logic [PDATA_SIZE-1:0] data_out  // Sampled readback.
+                             );
+    // Timeout counter and transfer completion flags.
     int cycles;
     bit responded;
     @(negedge pclk);
@@ -123,8 +135,7 @@ interface peripheral_design_if (
       @(posedge pclk);
       if (pready === 1'b1) begin
         responded = 1'b1;
-        if (pslverr !== PSLVERR_OKAY)
-          $fatal(1, "APB4 UART read error at %h", address);
+        if (pslverr !== PSLVERR_OKAY) $fatal(1, "APB4 UART read error at %h", address);
         data_out = prdata;
       end
     end
@@ -134,14 +145,21 @@ interface peripheral_design_if (
     penable = 1'b0;
   endtask
 
-  task automatic read_check(input logic [PADDR_SIZE-1:0] address, input logic [PDATA_SIZE-1:0] expected);
+  // Compare register readback with the expected value.
+  task automatic read_check(input logic [PADDR_SIZE-1:0] address,  // Target address.
+                            input logic [PDATA_SIZE-1:0] expected  // Expected readback.
+                              );
+    // Readback value used for the comparison.
     logic [PDATA_SIZE-1:0] rval;
     read_word(address, rval);
-    if (rval !== expected)
-      $fatal(1, "APB4 UART read at %h returned %h, expected %h", address, rval, expected);
+    if (rval !== expected) $fatal(1, "APB4 UART read at %h returned %h, expected %h", address, rval, expected);
   endtask
 
-  task automatic loopback_byte(input logic [7:0] tx_byte);
+  // Transmit a byte, poll for receive completion and check the returned data.
+  task automatic loopback_byte(
+  // Byte expected on the receive path.
+                               input logic [7:0] tx_byte);
+    // Status and data samples for bounded receive polling.
     logic [31:0] lsr_val;
     logic [31:0] rx_val;
     int          polls;
@@ -154,11 +172,12 @@ interface peripheral_design_if (
     end
     if (!got_rx) $fatal(1, "APB4 UART RX timeout waiting for byte %h", tx_byte);
     read_word(REG_RBR_THR_DLL, rx_val);
-    if (rx_val[7:0] !== tx_byte)
-      $fatal(1, "APB4 UART loopback mismatch: got %h expected %h", rx_val[7:0], tx_byte);
+    if (rx_val[7:0] !== tx_byte) $fatal(1, "APB4 UART loopback mismatch: got %h expected %h", rx_val[7:0], tx_byte);
   endtask
 
+  // Reset the bus and exercise the UART registers and serial loopback.
   task automatic run;
+    // Start each directed sequence from idle bus signals.
     reset_bus();
     write_word(REG_LCR, 32'h0000_0083);
     read_check(REG_LCR, 32'h0000_0083);

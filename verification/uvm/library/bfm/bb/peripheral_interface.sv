@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the Backbone bus between the driver, monitor and register bank.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic mclk
 );
+  // Reset, word address, write strobes and register data.
   logic                     puc_rst;
   logic [BB_ADDR_WIDTH-1:0] per_addr;
   logic [BB_DATA_WIDTH-1:0] per_din;

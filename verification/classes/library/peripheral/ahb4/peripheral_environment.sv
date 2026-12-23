@@ -38,28 +38,36 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Route AHB4 observations from the agent to the scoreboard.
 class peripheral_environment;
-  peripheral_agent      agent;
-  peripheral_scoreboard scoreboard;
+  // Bus agent and scoreboard connected by the monitor.
+  peripheral_agent                  agent;
+  peripheral_scoreboard             scoreboard;
+  // FIFO of observed transfers awaiting comparison.
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(virtual peripheral_design_if vif);
+  // Create a mailbox shared by the monitor and scoreboard.
+  function new(
+  // Interface and communication handles shared with the test environment.
+               input virtual peripheral_design_if vif);
     monitor_to_scoreboard = new();
-    agent      = new(vif, monitor_to_scoreboard);
-    scoreboard = new(monitor_to_scoreboard);
+    agent                 = new(vif, monitor_to_scoreboard);
+    scoreboard            = new(monitor_to_scoreboard);
   endfunction
 
+  // Start stimulus and checking, then wait for the expected comparison count.
   task run();
+    // Comparison target for the directed and generated stimulus.
     int expected_total;
     expected_total = 16;
-    fork
+    // Run the agent and checker while waiting for completion.
+    fork : blk_test_workers
       agent.run();
       scoreboard.run();
     join_none
 
     wait (scoreboard.compare_cnt == expected_total);
-    if (scoreboard.errors != 0)
-      $fatal(1, "Peripheral classes AHB4 FAILED (%0d errors)", scoreboard.errors);
+    if (scoreboard.errors != 0) $fatal(1, "Peripheral classes AHB4 FAILED (%0d errors)", scoreboard.errors);
     $display("Peripheral classes AHB4 UART PASS (%0d transactions)", scoreboard.compare_cnt);
     $finish;
   endtask

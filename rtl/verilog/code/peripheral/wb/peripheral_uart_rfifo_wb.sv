@@ -40,12 +40,15 @@
 //   Igor Mohor <igorm@opencores.org>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Store receive data alongside per-character error flags.
 module peripheral_uart_rfifo_wb #(
+  // Data, address and count widths for the FIFO.
   parameter FIFO_WIDTH     = 8,
   parameter FIFO_DEPTH     = 16,
   parameter FIFO_POINTER_W = 4,
   parameter FIFO_COUNTER_W = 5
 ) (
+  // Clock and associated data and control pins.
   input                  clk,
   input                  wb_rst_i,
   input                  push,
@@ -54,6 +57,7 @@ module peripheral_uart_rfifo_wb #(
   input                  fifo_reset,
   input                  reset_status,
 
+  // FIFO read data, occupancy and error status.
   output     [FIFO_WIDTH    -1:0] data_out,
   output reg                      overrun,
   output reg [FIFO_COUNTER_W-1:0] count,
@@ -64,34 +68,38 @@ module peripheral_uart_rfifo_wb #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [               7:0] data8_out;
+  // FIFO byte readout and associated error storage.
+  wire [7:0] data8_out;
 
   // flags FIFO
-  reg  [               2:0] fifo       [FIFO_DEPTH-1:0];
+  reg [2:0] fifo[FIFO_DEPTH-1:0];
 
   // FIFO pointers
-  reg  [FIFO_POINTER_W-1:0] top;
-  reg  [FIFO_POINTER_W-1:0] bottom;
+  reg [FIFO_POINTER_W-1:0] top;
+  reg [FIFO_POINTER_W-1:0] bottom;
 
+  // Next write address modulo the FIFO pointer width.
   wire [FIFO_POINTER_W-1:0] top_plus_1;
 
-  wire [               2:0] word0;
-  wire [               2:0] word1;
-  wire [               2:0] word2;
-  wire [               2:0] word3;
-  wire [               2:0] word4;
-  wire [               2:0] word5;
-  wire [               2:0] word6;
-  wire [               2:0] word7;
+  // Per-entry receive error bits for the lower half of the FIFO.
+  wire [2:0] word0;
+  wire [2:0] word1;
+  wire [2:0] word2;
+  wire [2:0] word3;
+  wire [2:0] word4;
+  wire [2:0] word5;
+  wire [2:0] word6;
+  wire [2:0] word7;
 
-  wire [               2:0] word8;
-  wire [               2:0] word9;
-  wire [               2:0] word10;
-  wire [               2:0] word11;
-  wire [               2:0] word12;
-  wire [               2:0] word13;
-  wire [               2:0] word14;
-  wire [               2:0] word15;
+  // Per-entry receive error bits for the upper half of the FIFO.
+  wire [2:0] word8;
+  wire [2:0] word9;
+  wire [2:0] word10;
+  wire [2:0] word11;
+  wire [2:0] word12;
+  wire [2:0] word13;
+  wire [2:0] word14;
+  wire [2:0] word15;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -99,11 +107,12 @@ module peripheral_uart_rfifo_wb #(
 
   assign top_plus_1 = top + 4'h1;
 
+  // Store payload bytes independently of FIFO control.
   peripheral_raminfr_wb #(
     .ADDR_WIDTH(FIFO_POINTER_W),
     .DATA_WIDTH(8),
     .DEPTH     (FIFO_DEPTH)
-  ) raminfr_wb (
+  ) u_raminfr_wb (
     .clk (clk),
     .we  (push),
     .a   (top),
@@ -112,7 +121,8 @@ module peripheral_uart_rfifo_wb #(
     .dpo (data8_out)
   );
 
-  always @(posedge clk or posedge wb_rst_i) begin  // synchronous FIFO
+  // Track FIFO pointers, occupancy and per-entry error bits.
+  always @(posedge clk or posedge wb_rst_i) begin : p_fifo_storage  // synchronous FIFO
     if (wb_rst_i) begin
       top      <= 0;
       bottom   <= 0;
@@ -180,7 +190,8 @@ module peripheral_uart_rfifo_wb #(
     end
   end  // always
 
-  always @(posedge clk or posedge wb_rst_i) begin  // synchronous FIFO
+  // Record overflow until reset or status acknowledgement.
+  always @(posedge clk or posedge wb_rst_i) begin : p_overrun  // synchronous FIFO
     if (wb_rst_i) begin
       overrun <= 1'b0;
     end else if (fifo_reset | reset_status) begin
@@ -191,29 +202,31 @@ module peripheral_uart_rfifo_wb #(
   end  // always
 
   // please note though that data_out is only valid one clock after pop signal
-  assign data_out  = {data8_out, fifo[bottom]};
+  assign data_out = {data8_out, fifo[bottom]};
 
   // Additional logic for detection of error conditions (parity and framing) inside the FIFO
   // for the Line Status Register bit 7
 
-  assign word0     = fifo[0];
-  assign word1     = fifo[1];
-  assign word2     = fifo[2];
-  assign word3     = fifo[3];
-  assign word4     = fifo[4];
-  assign word5     = fifo[5];
-  assign word6     = fifo[6];
-  assign word7     = fifo[7];
+  assign word0 = fifo[0];
+  assign word1 = fifo[1];
+  assign word2 = fifo[2];
+  assign word3 = fifo[3];
+  assign word4 = fifo[4];
+  assign word5 = fifo[5];
+  assign word6 = fifo[6];
+  assign word7 = fifo[7];
 
-  assign word8     = fifo[8];
-  assign word9     = fifo[9];
-  assign word10    = fifo[10];
-  assign word11    = fifo[11];
-  assign word12    = fifo[12];
-  assign word13    = fifo[13];
-  assign word14    = fifo[14];
-  assign word15    = fifo[15];
+  assign word8  = fifo[8];
+  assign word9  = fifo[9];
+  assign word10 = fifo[10];
+  assign word11 = fifo[11];
+  assign word12 = fifo[12];
+  assign word13 = fifo[13];
+  assign word14 = fifo[14];
+  assign word15 = fifo[15];
 
   // a 1 is returned if any of the error bits in the fifo is 1
-  assign error_bit = |(word0[2:0] | word1[2:0] | word2[2:0] | word3[2:0] | word4[2:0] | word5[2:0] | word6[2:0] | word7[2:0] | word8[2:0] | word9[2:0] | word10[2:0] | word11[2:0] | word12[2:0] | word13[2:0] | word14[2:0] | word15[2:0]);
+  assign error_bit =
+    |(word0[2:0] | word1[2:0] | word2[2:0] | word3[2:0] | word4[2:0] | word5[2:0] | word6[2:0] | word7[2:0] |
+      word8[2:0] | word9[2:0] | word10[2:0] | word11[2:0] | word12[2:0] | word13[2:0] | word14[2:0] | word15[2:0]);
 endmodule

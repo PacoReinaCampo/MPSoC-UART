@@ -40,81 +40,96 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_apb4_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_apb4_pkg.all;
 
+-- Component interface for the APB4 test target.
 package peripheral_types_design_pkg is
 
   component peripheral_types_design is
     generic (
+      -- Memory addressing and storage capacity.
       MEM_DEPTH : positive := 64
     );
     port (
-      pclk    : in  std_logic;
-      presetn : in  std_logic;
-      paddr   : in  std_logic_vector(PADDR_SIZE - 1 downto 0);
-      pprot   : in  std_logic_vector(2 downto 0);
-      psel    : in  std_logic;
-      penable : in  std_logic;
-      pwrite  : in  std_logic;
-      pwdata  : in  std_logic_vector(PDATA_SIZE - 1 downto 0);
-      pstrb   : in  std_logic_vector(PSTRB_SIZE - 1 downto 0);
-      pready  : out std_logic;
-      prdata  : out std_logic_vector(PDATA_SIZE - 1 downto 0);
-      pslverr : out std_logic
+      -- APB4 clock, reset and bus signals.
+      pclk     : in    std_logic;
+      preset_n : in    std_logic;
+      paddr    : in    std_logic_vector(PADDR_SIZE - 1 downto 0);
+      pprot    : in    std_logic_vector(2 downto 0);
+      psel     : in    std_logic;
+      penable  : in    std_logic;
+      pwrite   : in    std_logic;
+      pwdata   : in    std_logic_vector(PDATA_SIZE - 1 downto 0);
+      pstrb    : in    std_logic_vector(PSTRB_SIZE - 1 downto 0);
+      pready   : out   std_logic;
+      prdata   : out   std_logic_vector(PDATA_SIZE - 1 downto 0);
+      pslverr  : out   std_logic
     );
   end component peripheral_types_design;
 
 end package peripheral_types_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_apb4_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_apb4_pkg.all;
+
+-- APB4 UART wrapper with a serial loopback path.
 
 entity peripheral_types_design is
-    generic (
-      MEM_DEPTH : positive := 64
-    );
-    port (
-      pclk    : in  std_logic;
-      presetn : in  std_logic;
-      paddr   : in  std_logic_vector(PADDR_SIZE - 1 downto 0);
-      pprot   : in  std_logic_vector(2 downto 0);
-      psel    : in  std_logic;
-      penable : in  std_logic;
-      pwrite  : in  std_logic;
-      pwdata  : in  std_logic_vector(PDATA_SIZE - 1 downto 0);
-      pstrb   : in  std_logic_vector(PSTRB_SIZE - 1 downto 0);
-      pready  : out std_logic;
-      prdata  : out std_logic_vector(PDATA_SIZE - 1 downto 0);
-      pslverr : out std_logic
-    );
+  generic (
+    -- Memory addressing and storage capacity.
+    MEM_DEPTH : positive := 64
+  );
+  port (
+    -- APB4 clock, reset and bus signals.
+    pclk     : in    std_logic;
+    preset_n : in    std_logic;
+    paddr    : in    std_logic_vector(PADDR_SIZE - 1 downto 0);
+    pprot    : in    std_logic_vector(2 downto 0);
+    psel     : in    std_logic;
+    penable  : in    std_logic;
+    pwrite   : in    std_logic;
+    pwdata   : in    std_logic_vector(PDATA_SIZE - 1 downto 0);
+    pstrb    : in    std_logic_vector(PSTRB_SIZE - 1 downto 0);
+    pready   : out   std_logic;
+    prdata   : out   std_logic_vector(PDATA_SIZE - 1 downto 0);
+    pslverr  : out   std_logic
+  );
 end entity peripheral_types_design;
 
+-- Feed transmitted data back to the receiver.
+
 architecture rtl of peripheral_types_design is
+
+  -- Route the serial output back to the receiver.
   signal uart_loopback : std_logic;
   signal uart_event_o  : std_logic;
+
 begin
-  dut_uart : entity work.peripheral_uart_apb4
+
+  -- Connect the UART core to the loopback test interface.
+  u_dut_uart : entity work.peripheral_uart_apb4
     generic map (
       APB_ADDR_WIDTH => 12,
       APB_DATA_WIDTH => PDATA_SIZE
     )
     port map (
-      CLK     => pclk,
-      RSTN    => presetn,
-      PADDR   => paddr(11 downto 0),
-      PWDATA  => pwdata,
-      PWRITE  => pwrite,
-      PSEL    => psel,
-      PENABLE => penable,
-      PRDATA  => prdata,
-      PREADY  => pready,
-      PSLVERR => pslverr,
+      clk     => pclk,
+      rst_n   => preset_n,
+      paddr   => paddr(11 downto 0),
+      pwdata  => pwdata,
+      pwrite  => pwrite,
+      psel    => psel,
+      penable => penable,
+      prdata  => prdata,
+      pready  => pready,
+      pslverr => pslverr,
       rx_i    => uart_loopback,
       tx_o    => uart_loopback,
       event_o => uart_event_o
     );
+
 end architecture rtl;

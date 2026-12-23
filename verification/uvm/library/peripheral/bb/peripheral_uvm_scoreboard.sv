@@ -39,32 +39,42 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Track writes to the UART and compare observed reads with the predicted data.
 class peripheral_uvm_scoreboard extends uvm_scoreboard;
   `uvm_component_utils(peripheral_uvm_scoreboard)
+  // Analysis endpoint for incoming monitor observations.
   uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) item_collect_export;
-  logic [ 7:0] reg_ctrl;
+  // Expected control, divisor and transmit data fields.
+  logic [7:0] reg_ctrl;
   logic [15:0] reg_baud;
-  logic [ 7:0] reg_data_tx;
+  logic [7:0] reg_data_tx;
+  // Comparison and error counters for the end-of-test checks.
   int compare_cnt;
   int errors;
   int expected_cnt;
 
-  function new(string name = "scoreboard", uvm_component parent = null);
+  // Pass the instance name and parent to the UVM component hierarchy.
+  function new(input string name = "scoreboard",  // Factory instance name.
+               input uvm_component parent = null  // Parent component.
+                 );
     super.new(name, parent);
     item_collect_export = new("item_collect_export", this);
-    compare_cnt  = 0;
-    errors       = 0;
-    expected_cnt = 16;
-    reg_ctrl     = 8'h00;
-    reg_baud     = 16'h0000;
-    reg_data_tx  = 8'h00;
+    compare_cnt         = 0;
+    errors              = 0;
+    expected_cnt        = 16;
+    reg_ctrl            = 8'h00;
+    reg_baud            = 16'h0000;
+    reg_data_tx         = 8'h00;
   endfunction
 
-  function void write(peripheral_uvm_sequence_item tr);
+  // Update the reference state or check a read in the analysis callback.
+  function void write(
+  // Transfer published by the monitor.
+                      input peripheral_uvm_sequence_item tr);
     if (tr.is_write) begin
       if (tr.addr == 14'h0040 && tr.strb[0]) reg_ctrl = tr.wdata[7:0] & 8'h73;
       if (tr.addr == 14'h0041) begin
-        if (tr.strb[0]) reg_baud[ 7:0] = tr.wdata[ 7:0];
+        if (tr.strb[0]) reg_baud[7:0] = tr.wdata[7:0];
         if (tr.strb[1]) reg_baud[15:8] = tr.wdata[15:8];
       end
       if (tr.addr == 14'h0042 && tr.strb[0]) reg_data_tx = tr.wdata[7:0];
@@ -85,14 +95,20 @@ class peripheral_uvm_scoreboard extends uvm_scoreboard;
     compare_cnt++;
   endfunction
 
-  function void check_phase(uvm_phase phase);
+  // Check both the error count and the number of observed transactions.
+  function void check_phase(
+  // UVM phase supplied by the scheduler.
+                            input uvm_phase phase);
     super.check_phase(phase);
     if (errors != 0 || compare_cnt != expected_cnt)
-      `uvm_fatal(get_type_name(), $sformatf("UVM BB UART check failed: compared=%0d expected=%0d errors=%0d",
-                                            compare_cnt, expected_cnt, errors))
+      `uvm_fatal(get_type_name(), $sformatf(
+                 "UVM BB UART check failed: compared=%0d expected=%0d errors=%0d", compare_cnt, expected_cnt, errors))
   endfunction
 
-  function void report_phase(uvm_phase phase);
+  // Report the number of comparisons at the end of the test.
+  function void report_phase(
+  // UVM phase supplied by the scheduler.
+                             input uvm_phase phase);
     super.report_phase(phase);
     $display("Peripheral uvm BB UART PASS (%0d transactions)", compare_cnt);
   endfunction

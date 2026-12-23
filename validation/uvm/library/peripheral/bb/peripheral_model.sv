@@ -38,6 +38,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Load the Backbone interface and test components in dependency order.
 import peripheral_bb_pkg::*;
 
 `include "peripheral_interface.sv"

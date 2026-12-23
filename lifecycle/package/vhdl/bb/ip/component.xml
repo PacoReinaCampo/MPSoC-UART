@@ -116,7 +116,7 @@
         <spirit:parameters>
           <spirit:parameter>
             <spirit:name>viewChecksum</spirit:name>
-            <spirit:value>0395be87</spirit:value>
+            <spirit:value>82491b6b</spirit:value>
           </spirit:parameter>
         </spirit:parameters>
       </spirit:view>
@@ -132,7 +132,7 @@
         <spirit:parameters>
           <spirit:parameter>
             <spirit:name>viewChecksum</spirit:name>
-            <spirit:value>0395be87</spirit:value>
+            <spirit:value>82491b6b</spirit:value>
           </spirit:parameter>
         </spirit:parameters>
       </spirit:view>
@@ -340,7 +340,7 @@
       <spirit:file>
         <spirit:name>src/peripheral_uart_bb_vhdl.vhd</spirit:name>
         <spirit:userFileType>vhdlSource-2008</spirit:userFileType>
-        <spirit:userFileType>CHECKSUM_5c1c6640</spirit:userFileType>
+        <spirit:userFileType>CHECKSUM_2fe5158b</spirit:userFileType>
       </spirit:file>
     </spirit:fileSet>
     <spirit:fileSet>
@@ -406,7 +406,7 @@
     <xilinx:packagingInfo>
       <xilinx:xilinxVersion>2022.2</xilinx:xilinxVersion>
       <xilinx:checksum xilinx:scope="busInterfaces" xilinx:value="65de09ee"/>
-      <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="ce4577a5"/>
+      <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="24d6b810"/>
       <xilinx:checksum xilinx:scope="ports" xilinx:value="42dd7e60"/>
       <xilinx:checksum xilinx:scope="parameters" xilinx:value="333d0263"/>
     </xilinx:packagingInfo>

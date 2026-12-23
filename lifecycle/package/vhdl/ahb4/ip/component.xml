@@ -130,7 +130,7 @@
             <spirit:name>RST</spirit:name>
           </spirit:logicalPort>
           <spirit:physicalPort>
-            <spirit:name>HRESETn</spirit:name>
+            <spirit:name>hreset_n</spirit:name>
           </spirit:physicalPort>
         </spirit:portMap>
       </spirit:portMaps>
@@ -152,7 +152,7 @@
             <spirit:name>CLK</spirit:name>
           </spirit:logicalPort>
           <spirit:physicalPort>
-            <spirit:name>HCLK</spirit:name>
+            <spirit:name>hclk</spirit:name>
           </spirit:physicalPort>
         </spirit:portMap>
       </spirit:portMaps>
@@ -163,7 +163,7 @@
         </spirit:parameter>
         <spirit:parameter>
           <spirit:name>ASSOCIATED_RESET</spirit:name>
-          <spirit:value spirit:id="BUSIFPARAM_VALUE.HCLK.ASSOCIATED_RESET">HRESETn</spirit:value>
+          <spirit:value spirit:id="BUSIFPARAM_VALUE.HCLK.ASSOCIATED_RESET">hreset_n</spirit:value>
         </spirit:parameter>
       </spirit:parameters>
     </spirit:busInterface>
@@ -193,7 +193,7 @@
         <spirit:parameters>
           <spirit:parameter>
             <spirit:name>viewChecksum</spirit:name>
-            <spirit:value>3def2cba</spirit:value>
+            <spirit:value>7e44a91d</spirit:value>
           </spirit:parameter>
         </spirit:parameters>
       </spirit:view>
@@ -209,7 +209,7 @@
         <spirit:parameters>
           <spirit:parameter>
             <spirit:name>viewChecksum</spirit:name>
-            <spirit:value>3def2cba</spirit:value>
+            <spirit:value>7e44a91d</spirit:value>
           </spirit:parameter>
         </spirit:parameters>
       </spirit:view>
@@ -230,7 +230,7 @@
     </spirit:views>
     <spirit:ports>
       <spirit:port>
-        <spirit:name>HRESETn</spirit:name>
+        <spirit:name>hreset_n</spirit:name>
         <spirit:wire>
           <spirit:direction>in</spirit:direction>
           <spirit:wireTypeDefs>
@@ -243,7 +243,7 @@
         </spirit:wire>
       </spirit:port>
       <spirit:port>
-        <spirit:name>HCLK</spirit:name>
+        <spirit:name>hclk</spirit:name>
         <spirit:wire>
           <spirit:direction>in</spirit:direction>
           <spirit:wireTypeDefs>
@@ -527,7 +527,7 @@
       <spirit:file>
         <spirit:name>src/peripheral_uart_ahb4_vhdl.vhd</spirit:name>
         <spirit:userFileType>vhdlSource-2008</spirit:userFileType>
-        <spirit:userFileType>CHECKSUM_5e58a3cd</spirit:userFileType>
+        <spirit:userFileType>CHECKSUM_40c68765</spirit:userFileType>
       </spirit:file>
     </spirit:fileSet>
     <spirit:fileSet>
@@ -612,10 +612,10 @@
     </xilinx:coreExtensions>
     <xilinx:packagingInfo>
       <xilinx:xilinxVersion>2022.2</xilinx:xilinxVersion>
-      <xilinx:checksum xilinx:scope="busInterfaces" xilinx:value="d7df367f"/>
+      <xilinx:checksum xilinx:scope="busInterfaces" xilinx:value="12744c2b"/>
       <xilinx:checksum xilinx:scope="memoryMaps" xilinx:value="4ee5bc7d"/>
-      <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="4b929830"/>
-      <xilinx:checksum xilinx:scope="ports" xilinx:value="f6e067e8"/>
+      <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="cad2b81d"/>
+      <xilinx:checksum xilinx:scope="ports" xilinx:value="169d8ef5"/>
       <xilinx:checksum xilinx:scope="parameters" xilinx:value="a9fe989d"/>
     </xilinx:packagingInfo>
   </spirit:vendorExtensions>

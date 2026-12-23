@@ -38,20 +38,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Collect TileLink transfers for the reference model.
 class peripheral_monitor;
+  // Virtual interface bound to the simulated bus.
   virtual peripheral_design_if vif;
+  // FIFO of observed transfers awaiting comparison.
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
+  // Bind the observation mailbox and virtual interface.
+  function new(input mailbox#(peripheral_transaction) monitor_to_scoreboard,  // Observed transfers.
+               input virtual peripheral_design_if vif  // Shared bus interface.
+                 );
     this.monitor_to_scoreboard = monitor_to_scoreboard;
-    this.vif = vif;
+    this.vif                   = vif;
   endfunction
 
+  // Sample completed transfers and forward the observations.
   task run();
+    // Transaction assembled from the sampled bus signals.
     peripheral_transaction obs;
     forever begin
       @(posedge vif.clk);
       if (vif.rst_n && vif.a_valid && vif.a_ready) begin
+        // Retain request fields until the response is sampled.
         logic [31:0] cap_addr;
         logic        cap_write;
         logic [ 3:0] cap_mask;
@@ -62,7 +71,7 @@ class peripheral_monitor;
         cap_data  = vif.a_data;
         @(posedge vif.clk);
         while (!(vif.d_valid && vif.d_ready)) @(posedge vif.clk);
-        obs = new();
+        obs          = new();
         obs.addr     = cap_addr;
         obs.is_write = cap_write;
         obs.strb     = cap_mask;

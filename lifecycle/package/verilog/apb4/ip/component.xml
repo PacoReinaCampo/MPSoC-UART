@@ -90,7 +90,7 @@
             <spirit:name>RST</spirit:name>
           </spirit:logicalPort>
           <spirit:physicalPort>
-            <spirit:name>RSTN</spirit:name>
+            <spirit:name>rst_n</spirit:name>
           </spirit:physicalPort>
         </spirit:portMap>
       </spirit:portMaps>
@@ -112,7 +112,7 @@
             <spirit:name>CLK</spirit:name>
           </spirit:logicalPort>
           <spirit:physicalPort>
-            <spirit:name>CLK</spirit:name>
+            <spirit:name>clk</spirit:name>
           </spirit:physicalPort>
         </spirit:portMap>
       </spirit:portMaps>
@@ -123,7 +123,7 @@
         </spirit:parameter>
         <spirit:parameter>
           <spirit:name>ASSOCIATED_RESET</spirit:name>
-          <spirit:value spirit:id="BUSIFPARAM_VALUE.CLK.ASSOCIATED_RESET">RSTN</spirit:value>
+          <spirit:value spirit:id="BUSIFPARAM_VALUE.CLK.ASSOCIATED_RESET">rst_n</spirit:value>
         </spirit:parameter>
       </spirit:parameters>
     </spirit:busInterface>
@@ -153,7 +153,7 @@
         <spirit:parameters>
           <spirit:parameter>
             <spirit:name>viewChecksum</spirit:name>
-            <spirit:value>eda23b24</spirit:value>
+            <spirit:value>40cf38dd</spirit:value>
           </spirit:parameter>
         </spirit:parameters>
       </spirit:view>
@@ -169,7 +169,7 @@
         <spirit:parameters>
           <spirit:parameter>
             <spirit:name>viewChecksum</spirit:name>
-            <spirit:value>eda23b24</spirit:value>
+            <spirit:value>40cf38dd</spirit:value>
           </spirit:parameter>
         </spirit:parameters>
       </spirit:view>
@@ -190,7 +190,7 @@
     </spirit:views>
     <spirit:ports>
       <spirit:port>
-        <spirit:name>CLK</spirit:name>
+        <spirit:name>clk</spirit:name>
         <spirit:wire>
           <spirit:direction>in</spirit:direction>
           <spirit:wireTypeDefs>
@@ -203,7 +203,7 @@
         </spirit:wire>
       </spirit:port>
       <spirit:port>
-        <spirit:name>RSTN</spirit:name>
+        <spirit:name>rst_n</spirit:name>
         <spirit:wire>
           <spirit:direction>in</spirit:direction>
           <spirit:wireTypeDefs>
@@ -398,7 +398,7 @@
       <spirit:file>
         <spirit:name>src/peripheral_uart_apb4_verilog.v</spirit:name>
         <spirit:fileType>verilogSource</spirit:fileType>
-        <spirit:userFileType>CHECKSUM_0f33416e</spirit:userFileType>
+        <spirit:userFileType>CHECKSUM_edd68302</spirit:userFileType>
       </spirit:file>
     </spirit:fileSet>
     <spirit:fileSet>
@@ -475,10 +475,10 @@
     </xilinx:coreExtensions>
     <xilinx:packagingInfo>
       <xilinx:xilinxVersion>2022.2</xilinx:xilinxVersion>
-      <xilinx:checksum xilinx:scope="busInterfaces" xilinx:value="79ba34c9"/>
+      <xilinx:checksum xilinx:scope="busInterfaces" xilinx:value="c2b1afdf"/>
       <xilinx:checksum xilinx:scope="memoryMaps" xilinx:value="063d5ea3"/>
-      <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="af7ae01a"/>
-      <xilinx:checksum xilinx:scope="ports" xilinx:value="0120405e"/>
+      <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="b07824d2"/>
+      <xilinx:checksum xilinx:scope="ports" xilinx:value="99e4e136"/>
       <xilinx:checksum xilinx:scope="parameters" xilinx:value="78125ee4"/>
     </xilinx:packagingInfo>
   </spirit:vendorExtensions>

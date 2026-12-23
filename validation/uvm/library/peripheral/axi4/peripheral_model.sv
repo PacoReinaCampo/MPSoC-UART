@@ -38,6 +38,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Load the AXI4 interface and test components in dependency order.
 import peripheral_axi4_pkg::*;
 
 `include "peripheral_interface.sv"

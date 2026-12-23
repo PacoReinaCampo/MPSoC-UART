@@ -40,31 +40,38 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- APB4 slave interface declaration for bus modeling.
 
 entity peripheral_bfm_slave_apb4 is
   generic (
+    -- Bus widths used for address, data and control fields.
     APB_ADDR_WIDTH : integer := 12;
     APB_DATA_WIDTH : integer := 32
-    );
+  );
   port (
     -- Global Signals
-    PCLK    : in std_logic;
-    PRESETn : in std_logic;
+    pclk     : in    std_logic;
+    preset_n : in    std_logic;
 
     -- APB4 Slave Interface
-    PADDR   : in  std_logic_vector(APB_ADDR_WIDTH-1 downto 0);
-    PWDATA  : in  std_logic_vector(APB_DATA_WIDTH-1 downto 0);
-    PWRITE  : in  std_logic;
-    PSEL    : in  std_logic;
-    PENABLE : in  std_logic;
-    PRDATA  : out std_logic_vector(APB_DATA_WIDTH-1 downto 0);
-    PREADY  : out std_logic;
-    PSLVERR : out std_logic
-    );
-end peripheral_bfm_slave_apb4;
+    paddr   : in    std_logic_vector(APB_ADDR_WIDTH - 1 downto 0);
+    pwdata  : in    std_logic_vector(APB_DATA_WIDTH - 1 downto 0);
+    pwrite  : in    std_logic;
+    psel    : in    std_logic;
+    penable : in    std_logic;
+    prdata  : out   std_logic_vector(APB_DATA_WIDTH - 1 downto 0);
+    pready  : out   std_logic;
+    pslverr : out   std_logic
+  );
+end entity peripheral_bfm_slave_apb4;
+
+-- Interface stub with no bus drivers.
 
 architecture rtl of peripheral_bfm_slave_apb4 is
+
 begin
-end rtl;
+
+end architecture rtl;

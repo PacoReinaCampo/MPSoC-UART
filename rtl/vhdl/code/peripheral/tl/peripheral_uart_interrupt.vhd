@@ -40,80 +40,110 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+
+-- Interrupt identification from enabled UART status conditions.
 
 entity peripheral_uart_interrupt is
   generic (
+    -- FIFO depths used to size the occupancy counters.
     TX_FIFO_DEPTH : integer := 32;
     RX_FIFO_DEPTH : integer := 32
-    );
+  );
   port (
-    clk_i  : in std_logic;
-    rstn_i : in std_logic;
+    -- Clock, reset and transfer signals.
+    clk_i  : in    std_logic;
+    rstn_i : in    std_logic;
 
     -- registers
-    IER_i : in std_logic_vector(2 downto 0);  -- interrupt enable register
-    RDA_i : in std_logic;                     -- receiver data available
-    CTI_i : in std_logic;                     -- character timeout indication
+    ier_i : in    std_logic_vector(2 downto 0); -- interrupt enable register
+    rda_i : in    std_logic;                    -- receiver data available
+    cti_i : in    std_logic;                    -- character timeout indication
 
     -- control logic
-    error_i         : in std_logic;
-    rx_elements_i   : in std_logic_vector(integer(log2(real(RX_FIFO_DEPTH))) downto 0);
-    tx_elements_i   : in std_logic_vector(integer(log2(real(TX_FIFO_DEPTH))) downto 0);
-    trigger_level_i : in std_logic_vector(1 downto 0);
+    error_i         : in    std_logic;
+    rx_elements_i   : in    std_logic_vector(integer(log2(real(RX_FIFO_DEPTH))) downto 0);
+    tx_elements_i   : in    std_logic_vector(integer(log2(real(TX_FIFO_DEPTH))) downto 0);
+    trigger_level_i : in    std_logic_vector(1 downto 0);
 
-    clr_int_i : in std_logic_vector(3 downto 0);  -- one hot
+    clr_int_i : in    std_logic_vector(3 downto 0); -- one hot
 
-    interrupt_o : out std_logic;
-    IIR_o       : out std_logic_vector(3 downto 0)
-    );
-end peripheral_uart_interrupt;
+    interrupt_o : out   std_logic;
+    iir_o       : out   std_logic_vector(3 downto 0)
+  );
+end entity peripheral_uart_interrupt;
+
+-- Compare FIFO occupancy with the trigger level and register the selected interrupt.
 
 architecture rtl of peripheral_uart_interrupt is
+
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
 
-  signal iir_n : std_logic_vector(3 downto 0);
-  signal iir_q : std_logic_vector(3 downto 0);
+  -- Next and registered interrupt identification values.
+  signal iir_next : std_logic_vector(3 downto 0);
+  signal iir_q    : std_logic_vector(3 downto 0);
 
+  -- Receive occupancy compared with the configured threshold.
   signal trigger_level_reached : std_logic;
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  processing_0 : process (all)
+  -- Select the receive interrupt threshold from the FIFO control field.
+  p_rx_threshold : process (all)
   begin
+
     trigger_level_reached <= '0';
+
     case ((trigger_level_i)) is
+
       when "00" =>
+
         if (to_integer(unsigned(rx_elements_i)) >= 1) then
           trigger_level_reached <= '1';
         end if;
+
       when "01" =>
+
         if (to_integer(unsigned(rx_elements_i)) >= 4) then
           trigger_level_reached <= '1';
         end if;
+
       when "10" =>
+
         if (to_integer(unsigned(rx_elements_i)) >= 8) then
           trigger_level_reached <= '1';
         end if;
+
       when "11" =>
+
         if (to_integer(unsigned(rx_elements_i)) >= 14) then
           trigger_level_reached <= '1';
         end if;
-      when others =>
-        null;
-    end case;
-  end process;
 
-  processing_1 : process (all)
+      when others =>
+
+        null;
+
+    end case;
+
+  end process p_rx_threshold;
+
+  -- Prioritize pending sources and determine the next interrupt code.
+  p_interrupt_priority : process (all)
+
+    -- Candidate interrupt code before registration.
     variable iir_v : std_logic_vector(3 downto 0);
+
   begin
+
     if (clr_int_i = "0000") then
       iir_v := iir_q;
     else
@@ -122,31 +152,38 @@ begin
         iir_v := "0001";
       end if;
     end if;
+
     -- Receiver line status interrupt on: Overrun error, parity error, framing error or break interrupt
-    if (IER_i(2) = '1' and error_i = '1') then
+    if (ier_i(2) = '1' and error_i = '1') then
       iir_v := "1100";
     -- Received data available or trigger level reached in FIFO mode
-    elsif (IER_i(0) = '1' and (trigger_level_reached = '1' or RDA_i = '1')) then
+    elsif (ier_i(0) = '1' and (trigger_level_reached = '1' or rda_i = '1')) then
       iir_v := "1000";
     -- Character timeout indication
-    elsif (IER_i(0) = '1' and CTI_i = '1') then
+    elsif (ier_i(0) = '1' and cti_i = '1') then
       iir_v := "1000";
     -- Transmitter holding register empty
-    elsif (IER_i(1) = '1' and to_integer(unsigned(tx_elements_i)) = 0) then
+    elsif (ier_i(1) = '1' and to_integer(unsigned(tx_elements_i)) = 0) then
       iir_v := "0100";
     end if;
-    iir_n <= iir_v;
-  end process;
 
-  processing_2 : process (clk_i, rstn_i)
+    iir_next <= iir_v;
+
+  end process p_interrupt_priority;
+
+  -- Register the selected interrupt identifier.
+  p_capture_interrupt : process (clk_i, rstn_i)
   begin
+
     if (rstn_i = '0') then
       iir_q <= "0001";
     elsif (rising_edge(clk_i)) then
-      iir_q <= iir_n;
+      iir_q <= iir_next;
     end if;
-  end process;
 
-  IIR_o       <= iir_q;
+  end process p_capture_interrupt;
+
+  iir_o       <= iir_q;
   interrupt_o <= not iir_q(0);
-end rtl;
+
+end architecture rtl;

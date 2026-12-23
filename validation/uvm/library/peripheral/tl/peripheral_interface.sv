@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the TileLink bus between the driver, monitor and UART.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic clk
 );
+  // Reset and channel A request fields.
   logic                       rst_n;
   logic                       a_valid;
   logic                       a_ready;

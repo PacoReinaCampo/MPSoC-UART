@@ -38,26 +38,28 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the AHB4 master port contract without driving transactions.
 module peripheral_bfm_master_ahb4 #(
+  // AHB address and data widths in bits.
   parameter HADDR_SIZE = 32,
   parameter HDATA_SIZE = 32
 ) (
   // Global Signals
-  input  logic                  HCLK,
-  input  logic                  HRESETn,
+  input logic hclk,
+  input logic hreset_n,
 
   // AHB-Lite Master Interface
-  output logic                  HSEL,
-  output logic [HADDR_SIZE-1:0] HADDR,
-  output logic [HDATA_SIZE-1:0] HWDATA,
-  input  logic [HDATA_SIZE-1:0] HRDATA,
-  output logic                  HWRITE,
-  output logic [           2:0] HSIZE,
-  output logic [           2:0] HBURST,
-  output logic [           3:0] HPROT,
-  output logic [           1:0] HTRANS,
-  output logic                  HMASTLOCK,
-  input  logic                  HREADY,
-  input  logic                  HRESP
+  output logic                  hsel,
+  output logic [HADDR_SIZE-1:0] haddr,
+  output logic [HDATA_SIZE-1:0] hwdata,
+  input  logic [HDATA_SIZE-1:0] hrdata,
+  output logic                  hwrite,
+  output logic [           2:0] hsize,
+  output logic [           2:0] hburst,
+  output logic [           3:0] hprot,
+  output logic [           1:0] htrans,
+  output logic                  hmastlock,
+  input  logic                  hready,
+  input  logic                  hresp
 );
 endmodule  // peripheral_bfm_master_ahb4

@@ -40,57 +40,61 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_tl_pkg.all;
 
-use work.vhdl_pkg.all;
-use work.peripheral_tl_pkg.all;
+-- UART with a TileLink register interface.
 
 entity peripheral_uart_tl is
   generic (
+    -- Bus widths used for address, data and control fields.
     TL_AW    : integer := 32;
     TL_DW    : integer := 32;
     TL_SRCW  : integer := 8;
     TL_SINKW : integer := 1;
     TL_DBW   : integer := 4;
     TL_SZW   : integer := 2
-    );
+  );
   port (
     -- Global Signals
-    clk_i  : in std_logic;
-    rstn_i : in std_logic;
+    clk_i  : in    std_logic;
+    rstn_i : in    std_logic;
 
     -- TileLink Channel A (Request)
-    a_opcode_i  : in  std_logic_vector(2 downto 0);
-    a_param_i   : in  std_logic_vector(2 downto 0);
-    a_size_i    : in  std_logic_vector(TL_SZW-1 downto 0);
-    a_source_i  : in  std_logic_vector(TL_SRCW-1 downto 0);
-    a_address_i : in  std_logic_vector(TL_AW-1 downto 0);
-    a_mask_i    : in  std_logic_vector(TL_DBW-1 downto 0);
-    a_data_i    : in  std_logic_vector(TL_DW-1 downto 0);
-    a_corrupt_i : in  std_logic;
-    a_valid_i   : in  std_logic;
-    a_ready_o   : out std_logic;
+    a_opcode_i  : in    std_logic_vector(2 downto 0);
+    a_param_i   : in    std_logic_vector(2 downto 0);
+    a_size_i    : in    std_logic_vector(TL_SZW - 1 downto 0);
+    a_source_i  : in    std_logic_vector(TL_SRCW - 1 downto 0);
+    a_address_i : in    std_logic_vector(TL_AW - 1 downto 0);
+    a_mask_i    : in    std_logic_vector(TL_DBW - 1 downto 0);
+    a_data_i    : in    std_logic_vector(TL_DW - 1 downto 0);
+    a_corrupt_i : in    std_logic;
+    a_valid_i   : in    std_logic;
+    a_ready_o   : out   std_logic;
 
     -- TileLink Channel D (Response)
-    d_opcode_o  : out std_logic_vector(2 downto 0);
-    d_param_o   : out std_logic_vector(1 downto 0);
-    d_size_o    : out std_logic_vector(TL_SZW-1 downto 0);
-    d_source_o  : out std_logic_vector(TL_SRCW-1 downto 0);
-    d_sink_o    : out std_logic_vector(TL_SINKW-1 downto 0);
-    d_denied_o  : out std_logic;
-    d_data_o    : out std_logic_vector(TL_DW-1 downto 0);
-    d_corrupt_o : out std_logic;
-    d_valid_o   : out std_logic;
-    d_ready_i   : in  std_logic;
+    d_opcode_o  : out   std_logic_vector(2 downto 0);
+    d_param_o   : out   std_logic_vector(1 downto 0);
+    d_size_o    : out   std_logic_vector(TL_SZW - 1 downto 0);
+    d_source_o  : out   std_logic_vector(TL_SRCW - 1 downto 0);
+    d_sink_o    : out   std_logic_vector(TL_SINKW - 1 downto 0);
+    d_denied_o  : out   std_logic;
+    d_data_o    : out   std_logic_vector(TL_DW - 1 downto 0);
+    d_corrupt_o : out   std_logic;
+    d_valid_o   : out   std_logic;
+    d_ready_i   : in    std_logic;
 
     -- UART Signals
-    rx_i    : in  std_logic;            -- Receiver input
-    tx_o    : out std_logic;            -- Transmitter output
-    event_o : out std_logic             -- Interrupt/event output
-    );
-end peripheral_uart_tl;
+    rx_i    : in    std_logic; -- Receiver input
+    tx_o    : out   std_logic; -- Transmitter output
+    event_o : out   std_logic  -- Interrupt/event output
+  );
+end entity peripheral_uart_tl;
+
+-- Connect the TileLink register bank to transmit, receive and interrupt logic.
 
 architecture rtl of peripheral_uart_tl is
 
@@ -100,89 +104,99 @@ architecture rtl of peripheral_uart_tl is
 
   component peripheral_uart_rx
     port (
-      clk_i           : in  std_logic;
-      rstn_i          : in  std_logic;
-      rx_i            : in  std_logic;
-      cfg_div_i       : in  std_logic_vector(15 downto 0);
-      cfg_en_i        : in  std_logic;
-      cfg_parity_en_i : in  std_logic;
-      cfg_bits_i      : in  std_logic_vector(1 downto 0);
-      busy_o          : out std_logic;
-      err_o           : out std_logic;
-      err_clr_i       : in  std_logic;
-      rx_data_o       : out std_logic_vector(7 downto 0);
-      rx_valid_o      : out std_logic;
-      rx_ready_i      : in  std_logic
-      );
-  end component;
+      -- Clock, reset and transfer signals.
+      clk_i           : in    std_logic;
+      rstn_i          : in    std_logic;
+      rx_i            : in    std_logic;
+      cfg_div_i       : in    std_logic_vector(15 downto 0);
+      cfg_en_i        : in    std_logic;
+      cfg_parity_en_i : in    std_logic;
+      cfg_bits_i      : in    std_logic_vector(1 downto 0);
+      busy_o          : out   std_logic;
+      err_o           : out   std_logic;
+      err_clr_i       : in    std_logic;
+      rx_data_o       : out   std_logic_vector(7 downto 0);
+      rx_valid_o      : out   std_logic;
+      rx_ready_i      : in    std_logic
+    );
+  end component peripheral_uart_rx;
 
   component peripheral_uart_tx
     port (
-      clk_i           : in  std_logic;
-      rstn_i          : in  std_logic;
-      tx_o            : out std_logic;
-      busy_o          : out std_logic;
-      cfg_en_i        : in  std_logic;
-      cfg_div_i       : in  std_logic_vector(15 downto 0);
-      cfg_parity_en_i : in  std_logic;
-      cfg_bits_i      : in  std_logic_vector(1 downto 0);
-      cfg_stop_bits_i : in  std_logic;
-      tx_data_i       : in  std_logic_vector(7 downto 0);
-      tx_valid_i      : in  std_logic;
-      tx_ready_o      : out std_logic
-      );
-  end component;
+      -- Clock, reset and transfer signals.
+      clk_i           : in    std_logic;
+      rstn_i          : in    std_logic;
+      tx_o            : out   std_logic;
+      busy_o          : out   std_logic;
+      cfg_en_i        : in    std_logic;
+      cfg_div_i       : in    std_logic_vector(15 downto 0);
+      cfg_parity_en_i : in    std_logic;
+      cfg_bits_i      : in    std_logic_vector(1 downto 0);
+      cfg_stop_bits_i : in    std_logic;
+      tx_data_i       : in    std_logic_vector(7 downto 0);
+      tx_valid_i      : in    std_logic;
+      tx_ready_o      : out   std_logic
+    );
+  end component peripheral_uart_tx;
 
   component peripheral_uart_fifo
     generic (
+      -- Payload width and FIFO storage dimensions.
       DATA_WIDTH       : integer := 32;
       BUFFER_DEPTH     : integer := 2;
       LOG_BUFFER_DEPTH : integer := 4
-      );
+    );
     port (
-      clk_i  : in std_logic;
-      rstn_i : in std_logic;
+      -- Clock, reset and transfer signals.
+      clk_i  : in    std_logic;
+      rstn_i : in    std_logic;
 
-      clr_i : in std_logic;
+      -- Synchronous FIFO clear.
+      clr_i : in    std_logic;
 
-      elements_o : out std_logic_vector(LOG_BUFFER_DEPTH downto 0);
+      -- Number of entries currently stored.
+      elements_o : out   std_logic_vector(LOG_BUFFER_DEPTH downto 0);
 
-      data_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      valid_o : out std_logic;
-      ready_i : in  std_logic;
+      -- Read data and output handshake.
+      data_o  : out   std_logic_vector(DATA_WIDTH - 1 downto 0);
+      valid_o : out   std_logic;
+      ready_i : in    std_logic;
 
-      valid_i : in  std_logic;
-      data_i  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      ready_o : out std_logic
-      );
-  end component;
+      -- Input handshake and data path.
+      valid_i : in    std_logic;
+      data_i  : in    std_logic_vector(DATA_WIDTH - 1 downto 0);
+      ready_o : out   std_logic
+    );
+  end component peripheral_uart_fifo;
 
   component peripheral_uart_interrupt
     generic (
+      -- FIFO depths used to size the occupancy counters.
       TX_FIFO_DEPTH : integer := 32;
       RX_FIFO_DEPTH : integer := 32
-      );
+    );
     port (
-      clk_i  : in std_logic;
-      rstn_i : in std_logic;
+      -- Clock, reset and transfer signals.
+      clk_i  : in    std_logic;
+      rstn_i : in    std_logic;
 
       -- registers
-      IER_i : in std_logic_vector(2 downto 0);  -- interrupt enable register
-      RDA_i : in std_logic;                     -- receiver data available
-      CTI_i : in std_logic;                     -- character timeout indication
+      ier_i : in    std_logic_vector(2 downto 0); -- interrupt enable register
+      rda_i : in    std_logic;                    -- receiver data available
+      cti_i : in    std_logic;                    -- character timeout indication
 
       -- control logic
-      error_i         : in std_logic;
-      rx_elements_i   : in std_logic_vector(integer(log2(real(RX_FIFO_DEPTH))) downto 0);
-      tx_elements_i   : in std_logic_vector(integer(log2(real(TX_FIFO_DEPTH))) downto 0);
-      trigger_level_i : in std_logic_vector(1 downto 0);
+      error_i         : in    std_logic;
+      rx_elements_i   : in    std_logic_vector(integer(log2(real(RX_FIFO_DEPTH))) downto 0);
+      tx_elements_i   : in    std_logic_vector(integer(log2(real(TX_FIFO_DEPTH))) downto 0);
+      trigger_level_i : in    std_logic_vector(1 downto 0);
 
-      clr_int_i : in std_logic_vector(3 downto 0);  -- one hot
+      clr_int_i : in    std_logic_vector(3 downto 0); -- one hot
 
-      interrupt_o : out std_logic;
-      IIR_o       : out std_logic_vector(3 downto 0)
-      );
-  end component;
+      interrupt_o : out   std_logic;
+      iir_o       : out   std_logic_vector(3 downto 0)
+    );
+  end component peripheral_uart_interrupt;
 
   ------------------------------------------------------------------------------
   -- Constants
@@ -202,6 +216,7 @@ architecture rtl of peripheral_uart_tl is
   constant HMSR : std_logic_vector(2 downto 0) := "110";
   constant HSCR : std_logic_vector(2 downto 0) := "111";
 
+  -- Register indices for read, write and divisor access.
   constant RBR : integer := 0;
   constant THR : integer := 0;
   constant DLL : integer := 0;
@@ -215,8 +230,8 @@ architecture rtl of peripheral_uart_tl is
   constant MSR : integer := 6;
   constant SCR : integer := 7;
 
-  constant TX_FIFO_DEPTH : integer := 16;  -- in bytes
-  constant RX_FIFO_DEPTH : integer := 16;  -- in bytes
+  constant TX_FIFO_DEPTH : integer := 16; -- in bytes
+  constant RX_FIFO_DEPTH : integer := 16; -- in bytes
 
   ------------------------------------------------------------------------------
   -- Variables
@@ -225,14 +240,15 @@ architecture rtl of peripheral_uart_tl is
   -- TileLink Channel D Response Registers
   signal d_opcode_q  : std_logic_vector(2 downto 0);
   signal d_param_q   : std_logic_vector(1 downto 0);
-  signal d_size_q    : std_logic_vector(TL_SZW-1 downto 0);
-  signal d_source_q  : std_logic_vector(TL_SRCW-1 downto 0);
-  signal d_sink_q    : std_logic_vector(TL_SINKW-1 downto 0);
+  signal d_size_q    : std_logic_vector(TL_SZW - 1 downto 0);
+  signal d_source_q  : std_logic_vector(TL_SRCW - 1 downto 0);
+  signal d_sink_q    : std_logic_vector(TL_SINKW - 1 downto 0);
   signal d_denied_q  : std_logic;
-  signal d_data_q    : std_logic_vector(TL_DW-1 downto 0);
+  signal d_data_q    : std_logic_vector(TL_DW - 1 downto 0);
   signal d_corrupt_q : std_logic;
   signal d_valid_q   : std_logic;
 
+  -- TileLink request acceptance and response state.
   signal a_ready_s    : std_logic;
   signal tl_req_fire  : std_logic;
   signal tl_is_put    : std_logic;
@@ -244,15 +260,15 @@ architecture rtl of peripheral_uart_tl is
   signal rd_data_comb : std_logic_vector(7 downto 0);
 
   -- UART Core Signals
-  signal regs_n          : std_logic_matrix(9 downto 0)(7 downto 0);
-  signal regs_q          : std_logic_matrix(9 downto 0)(7 downto 0);
-  signal trigger_level_n : std_logic_vector(1 downto 0);
-  signal trigger_level_q : std_logic_vector(1 downto 0);
+  signal regs_next          : std_logic_matrix_t(9 downto 0)(7 downto 0);
+  signal regs_q             : std_logic_matrix_t(9 downto 0)(7 downto 0);
+  signal trigger_level_next : std_logic_vector(1 downto 0);
+  signal trigger_level_q    : std_logic_vector(1 downto 0);
 
   -- receive buffer register, read only
   signal rx_data      : std_logic_vector(7 downto 0);
   signal parity_error : std_logic;
-  signal IIR_o        : std_logic_vector(3 downto 0);
+  signal iir_o        : std_logic_vector(3 downto 0);
   signal clr_int      : std_logic_vector(3 downto 0);
 
   -- tx flow control
@@ -262,31 +278,40 @@ architecture rtl of peripheral_uart_tl is
   signal rx_valid   : std_logic;
   signal rx_err_clr : std_logic;
 
-  signal tx_fifo_clr_n, tx_fifo_clr_q : std_logic;
-  signal rx_fifo_clr_n, rx_fifo_clr_q : std_logic;
+  -- FIFO clear requests and their registered values.
+  signal tx_fifo_clr_next : std_logic;
+  signal tx_fifo_clr_q    : std_logic;
+  signal rx_fifo_clr_next : std_logic;
+  signal rx_fifo_clr_q    : std_logic;
 
+  -- FIFO transfer handshakes.
   signal fifo_tx_valid : std_logic;
   signal tx_valid      : std_logic;
   signal fifo_rx_valid : std_logic;
   signal fifo_rx_ready : std_logic;
   signal rx_ready      : std_logic;
 
+  -- Data exchanged with the serial datapath.
   signal fifo_tx_data : std_logic_vector(7 downto 0);
   signal fifo_rx_data : std_logic_vector(8 downto 0);
 
+  -- Data exchanged with the serial datapath.
   signal tx_data     : std_logic_vector(7 downto 0);
   signal tx_elements : std_logic_vector(integer(log2(real(TX_FIFO_DEPTH))) downto 0);
   signal rx_elements : std_logic_vector(integer(log2(real(RX_FIFO_DEPTH))) downto 0);
 
+  -- Baud divisor and frame configuration.
   signal cfg_div_i      : std_logic_vector(15 downto 0);
   signal data_rx_fifo_i : std_logic_vector(8 downto 0);
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  peripheral_uart_rx_i : peripheral_uart_rx
+  -- Recover data and parity from the serial input.
+  u_peripheral_uart_rx : peripheral_uart_rx
     port map (
       clk_i           => clk_i,
       rstn_i          => rstn_i,
@@ -301,9 +326,10 @@ begin
       rx_data_o       => rx_data,
       rx_valid_o      => rx_valid,
       rx_ready_i      => rx_ready
-      );
+    );
 
-  peripheral_uart_tx_i : peripheral_uart_tx
+  -- Serialize outgoing frames using the configured line format.
+  u_peripheral_uart_tx : peripheral_uart_tx
     port map (
       clk_i           => clk_i,
       rstn_i          => rstn_i,
@@ -318,17 +344,18 @@ begin
       tx_data_i  => tx_data,
       tx_valid_i => tx_valid,
       tx_ready_o => tx_ready
-      );
+    );
 
   rx_err_clr <= rx_valid and rx_ready;
-  cfg_div_i  <= regs_q(DLM+8) & regs_q(DLL+8);
+  cfg_div_i  <= regs_q(DLM + 8) & regs_q(DLL + 8);
 
-  uart_rx_fifo_i : peripheral_uart_fifo
+  -- Queue received data for software reads.
+  u_uart_rx_fifo : peripheral_uart_fifo
     generic map (
       DATA_WIDTH       => 9,
       BUFFER_DEPTH     => RX_FIFO_DEPTH,
       LOG_BUFFER_DEPTH => integer(log2(real(RX_FIFO_DEPTH)))
-      )
+    )
     port map (
       clk_i  => clk_i,
       rstn_i => rstn_i,
@@ -344,16 +371,17 @@ begin
       valid_i => rx_valid,
       data_i  => data_rx_fifo_i,
       ready_o => rx_ready
-      );
+    );
 
   data_rx_fifo_i <= parity_error & rx_data;
 
-  uart_tx_fifo_i : peripheral_uart_fifo
+  -- Buffer outgoing data until the serializer accepts it.
+  u_uart_tx_fifo : peripheral_uart_fifo
     generic map (
       DATA_WIDTH       => 8,
       BUFFER_DEPTH     => TX_FIFO_DEPTH,
       LOG_BUFFER_DEPTH => integer(log2(real(TX_FIFO_DEPTH)))
-      )
+    )
     port map (
       clk_i  => clk_i,
       rstn_i => rstn_i,
@@ -369,38 +397,39 @@ begin
       valid_i => fifo_tx_valid,
       data_i  => fifo_tx_data,
       ready_o => open
-      );
+    );
 
-  peripheral_uart_interrupt_i : peripheral_uart_interrupt
+  -- Combine FIFO status and enabled interrupt sources.
+  u_peripheral_uart_interrupt : peripheral_uart_interrupt
     generic map (
       TX_FIFO_DEPTH => TX_FIFO_DEPTH,
       RX_FIFO_DEPTH => RX_FIFO_DEPTH
-      )
+    )
     port map (
       clk_i  => clk_i,
       rstn_i => rstn_i,
 
-      IER_i => regs_q(IER)(2 downto 0),  -- interrupt enable register
-      RDA_i => regs_n(LSR)(0),           -- receiver data available
-      CTI_i => '0',                      -- character timeout indication
+      ier_i => regs_q(IER)(2 downto 0), -- interrupt enable register
+      rda_i => regs_next(LSR)(0),       -- receiver data available
+      cti_i => '0',                     -- character timeout indication
 
-      error_i         => regs_n(LSR)(2),
+      error_i         => regs_next(LSR)(2),
       rx_elements_i   => rx_elements,
       tx_elements_i   => tx_elements,
       trigger_level_i => trigger_level_q,
 
-      clr_int_i => clr_int,             -- one hot
+      clr_int_i => clr_int, -- one hot
 
       interrupt_o => event_o,
-      IIR_o       => IIR_o
-      );
+      iir_o       => iir_o
+    );
 
   -- Native TileLink TL-UL Handshake & Decode
   a_ready_s    <= not d_valid_q;
   a_ready_o    <= a_ready_s;
   tl_req_fire  <= a_valid_i and a_ready_s;
-  tl_is_put    <= to_stdlogic((a_opcode_i = TL_A_PUT_FULL_DATA) or (a_opcode_i = TL_A_PUT_PARTIAL_DATA));
-  tl_is_get    <= to_stdlogic(a_opcode_i = TL_A_GET);
+  tl_is_put    <= to_stdlogic((a_opcode_i = OPCODE_TL_A_PUT_FULL_DATA) or (a_opcode_i = OPCODE_TL_A_PUT_PARTIAL_DATA));
+  tl_is_get    <= to_stdlogic(a_opcode_i = OPCODE_TL_A_GET);
   tl_valid_op  <= tl_is_put or tl_is_get;
   tl_wr_en     <= tl_req_fire and (not a_corrupt_i) and tl_is_put and a_mask_i(0);
   tl_rd_en     <= tl_req_fire and (not a_corrupt_i) and tl_is_get;
@@ -416,10 +445,12 @@ begin
   d_corrupt_o <= d_corrupt_q;
   d_valid_o   <= d_valid_q;
 
-  processing_tl : process (clk_i, rstn_i)
+  -- Retain the TileLink response until the consumer accepts it.
+  p_tl_response : process (clk_i, rstn_i)
   begin
+
     if (rstn_i = '0') then
-      d_opcode_q  <= TL_D_ACCESS_ACK;
+      d_opcode_q  <= OPCODE_TL_D_ACCESS_ACK;
       d_param_q   <= "00";
       d_size_q    <= (others => '0');
       d_source_q  <= (others => '0');
@@ -431,9 +462,9 @@ begin
     elsif (rising_edge(clk_i)) then
       if (tl_req_fire = '1') then
         if (tl_is_get = '1') then
-          d_opcode_q <= TL_D_ACCESS_ACK_DATA;
+          d_opcode_q <= OPCODE_TL_D_ACCESS_ACK_DATA;
         else
-          d_opcode_q <= TL_D_ACCESS_ACK;
+          d_opcode_q <= OPCODE_TL_D_ACCESS_ACK;
         end if;
         d_param_q   <= "00";
         d_size_q    <= a_size_i;
@@ -442,7 +473,7 @@ begin
         d_denied_q  <= a_corrupt_i or (not tl_valid_op);
         d_corrupt_q <= tl_is_get and (a_corrupt_i or (not tl_valid_op));
         if (tl_rd_en = '1') then
-          d_data_q <= std_logic_vector(to_unsigned(0, TL_DW-8)) & rd_data_comb;
+          d_data_q <= std_logic_vector(to_unsigned(0, TL_DW - 8)) & rd_data_comb;
         else
           d_data_q <= (others => '0');
         end if;
@@ -451,114 +482,160 @@ begin
         d_valid_q <= '0';
       end if;
     end if;
-  end process;
+
+  end process p_tl_response;
 
   -- UART Registers
 
   -- register write and update logic
-  processing_0 : process (all)
+  p_write_registers : process (all)
   begin
-    regs_n          <= regs_q;
-    trigger_level_n <= trigger_level_q;
-    fifo_tx_valid   <= '0';
-    fifo_tx_data    <= (others => '0');
-    tx_fifo_clr_n   <= '0';             -- self clearing
-    rx_fifo_clr_n   <= '0';             -- self clearing
+
+    regs_next          <= regs_q;
+    trigger_level_next <= trigger_level_q;
+    fifo_tx_valid      <= '0';
+    fifo_tx_data       <= (others => '0');
+    tx_fifo_clr_next   <= '0'; -- self clearing
+    rx_fifo_clr_next   <= '0'; -- self clearing
     -- rx status
-    regs_n(LSR)(0)  <= fifo_rx_valid;   -- rx fifo has data
+    regs_next(LSR)(0) <= fifo_rx_valid; -- rx fifo has data
     -- parity error on receiving part has occurred
-    regs_n(LSR)(2)  <= fifo_rx_valid and fifo_rx_data(8);  -- parity error is detected when element is retrieved
+    regs_next(LSR)(2) <= fifo_rx_valid and fifo_rx_data(8); -- parity error is detected when element is retrieved
     -- tx status register
-    regs_n(LSR)(5)  <= not reduce_or(tx_elements);  -- fifo is empty
-    regs_n(LSR)(6)  <= tx_ready and not reduce_or(tx_elements);  -- shift register and fifo are empty
+    regs_next(LSR)(5) <= not reduce_or(tx_elements);              -- fifo is empty
+    regs_next(LSR)(6) <= tx_ready and not reduce_or(tx_elements); -- shift register and fifo are empty
+
     if (tl_wr_en = '1') then
+
       case (register_adr) is
+
         when HTHR =>
+
           -- either THR or DLL
           -- Divisor Latch Access Bit (DLAB)
           if (regs_q(LCR)(7) = '1') then
-            regs_n(DLL+8) <= a_data_i(7 downto 0);
+            regs_next(DLL + 8) <= a_data_i(7 downto 0);
           else
             fifo_tx_data  <= a_data_i(7 downto 0);
             fifo_tx_valid <= '1';
           end if;
+
         when HIER =>
+
           -- either IER or DLM
           -- Divisor Latch Access Bit (DLAB)
           if (regs_q(LCR)(7) = '1') then
-            regs_n(DLM+8) <= a_data_i(7 downto 0);
+            regs_next(DLM + 8) <= a_data_i(7 downto 0);
           else
-            regs_n(IER) <= a_data_i(7 downto 0);
+            regs_next(IER) <= a_data_i(7 downto 0);
           end if;
+
         when HLCR =>
-          regs_n(LCR) <= a_data_i(7 downto 0);
+
+          regs_next(LCR) <= a_data_i(7 downto 0);
+
         when HFCR =>
+
           -- write only register, fifo control register
-          rx_fifo_clr_n   <= a_data_i(1);
-          tx_fifo_clr_n   <= a_data_i(2);
-          trigger_level_n <= a_data_i(7 downto 6);
+          rx_fifo_clr_next   <= a_data_i(1);
+          tx_fifo_clr_next   <= a_data_i(2);
+          trigger_level_next <= a_data_i(7 downto 6);
+
         when HMCR =>
-          regs_n(MCR) <= a_data_i(7 downto 0);
+
+          regs_next(MCR) <= a_data_i(7 downto 0);
+
         when HSCR =>
-          regs_n(SCR) <= a_data_i(7 downto 0);
+
+          regs_next(SCR) <= a_data_i(7 downto 0);
+
         when others =>
+
           null;
+
       end case;
+
     end if;
-  end process;
+
+  end process p_write_registers;
 
   -- register read logic
-  processing_1 : process (all)
+  p_read_registers : process (all)
   begin
+
     rd_data_comb  <= (others => '0');
     fifo_rx_ready <= '0';
     clr_int       <= (others => '0');
+
     if (tl_rd_en = '1') then
+
       case (register_adr) is
+
         when HRBR =>
+
           -- either RBR or DLL
           -- Divisor Latch Access Bit (DLAB)
           if (regs_q(LCR)(7) = '1') then
-            rd_data_comb <= regs_q(DLL+8);
+            rd_data_comb <= regs_q(DLL + 8);
           else
             fifo_rx_ready <= '1';
             rd_data_comb  <= fifo_rx_data(7 downto 0);
-            clr_int       <= "1000";  -- clear Received Data Available interrupt
+            clr_int       <= "1000"; -- clear Received Data Available interrupt
           end if;
+
         when HLSR =>
+
           -- Line Status Register
           rd_data_comb <= regs_q(LSR);
-          clr_int      <= "1100";       -- clear parity interrupt error
+          clr_int      <= "1100"; -- clear parity interrupt error
+
         when HLCR =>
+
           -- Line Control Register
           rd_data_comb <= regs_q(LCR);
+
         when HIER =>
+
           -- either IER or DLM
           -- Divisor Latch Access Bit (DLAB)
           if (regs_q(LCR)(7) = '1') then
-            rd_data_comb <= regs_q(DLM+8);
+            rd_data_comb <= regs_q(DLM + 8);
           else
             rd_data_comb <= regs_q(IER);
           end if;
+
         when HIIR =>
+
           -- interrupt identification register read only
-          rd_data_comb <= ("1100" & IIR_o);
-          clr_int      <= "0100";  -- clear Transmitter Holding Register Empty
+          rd_data_comb <= ("1100" & iir_o);
+          clr_int      <= "0100"; -- clear Transmitter Holding Register Empty
+
         when HMCR =>
+
           rd_data_comb <= regs_q(MCR);
+
         when HMSR =>
+
           rd_data_comb <= regs_q(MSR);
+
         when HSCR =>
+
           rd_data_comb <= regs_q(SCR);
+
         when others =>
+
           null;
+
       end case;
+
     end if;
-  end process;
+
+  end process p_read_registers;
 
   -- synchronous part
-  processing_2 : process (clk_i, rstn_i)
+  p_capture_registers : process (clk_i, rstn_i)
   begin
+
     if (rstn_i = '0') then
       regs_q(RBR)     <= X"00";
       regs_q(IER)     <= X"00";
@@ -568,16 +645,18 @@ begin
       regs_q(LSR)     <= X"60";
       regs_q(MSR)     <= X"00";
       regs_q(SCR)     <= X"00";
-      regs_q(DLM+8)   <= X"00";
-      regs_q(DLL+8)   <= X"00";
+      regs_q(DLM + 8) <= X"00";
+      regs_q(DLL + 8) <= X"00";
       trigger_level_q <= "00";
       tx_fifo_clr_q   <= '0';
       rx_fifo_clr_q   <= '0';
     elsif (rising_edge(clk_i)) then
-      regs_q          <= regs_n;
-      trigger_level_q <= trigger_level_n;
-      tx_fifo_clr_q   <= tx_fifo_clr_n;
-      rx_fifo_clr_q   <= rx_fifo_clr_n;
+      regs_q          <= regs_next;
+      trigger_level_q <= trigger_level_next;
+      tx_fifo_clr_q   <= tx_fifo_clr_next;
+      rx_fifo_clr_q   <= rx_fifo_clr_next;
     end if;
-  end process;
-end rtl;
+
+  end process p_capture_registers;
+
+end architecture rtl;

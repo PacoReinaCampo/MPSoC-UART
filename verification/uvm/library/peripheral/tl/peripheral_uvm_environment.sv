@@ -38,22 +38,33 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Route TileLink observations from the agent to the scoreboard.
 class peripheral_uvm_environment extends uvm_env;
   `uvm_component_utils(peripheral_uvm_environment)
+  // Bus agent and scoreboard connected by the monitor.
   peripheral_uvm_agent      agent;
   peripheral_uvm_scoreboard scoreboard;
 
-  function new(string name = "environment", uvm_component parent = null);
+  // Pass the instance name and parent to the UVM component hierarchy.
+  function new(input string name = "environment",  // Factory instance name.
+               input uvm_component parent = null  // Parent component.
+                 );
     super.new(name, parent);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Create the bus agent and reference checker through the factory.
+  function void build_phase(
+  // UVM phase supplied by the scheduler.
+                            input uvm_phase phase);
     super.build_phase(phase);
     agent      = peripheral_uvm_agent::type_id::create("agent", this);
     scoreboard = peripheral_uvm_scoreboard::type_id::create("scoreboard", this);
   endfunction
 
-  function void connect_phase(uvm_phase phase);
+  // Publish monitor observations to the scoreboard analysis export.
+  function void connect_phase(
+  // UVM phase supplied by the scheduler.
+                              input uvm_phase phase);
     agent.monitor.item_collect_port.connect(scoreboard.item_collect_export);
   endfunction
 endclass

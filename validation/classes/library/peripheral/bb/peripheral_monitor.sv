@@ -38,21 +38,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Collect Backbone transfers for the reference model.
 class peripheral_monitor;
+  // Virtual interface bound to the simulated bus.
   virtual peripheral_design_if vif;
+  // FIFO of observed transfers awaiting comparison.
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
+  // Bind the observation mailbox and virtual interface.
+  function new(input mailbox#(peripheral_transaction) monitor_to_scoreboard,  // Observed transfers.
+               input virtual peripheral_design_if vif  // Shared bus interface.
+                 );
     this.monitor_to_scoreboard = monitor_to_scoreboard;
-    this.vif = vif;
+    this.vif                   = vif;
   endfunction
 
+  // Sample completed transfers and forward the observations.
   task run();
+    // Transaction assembled from the sampled bus signals.
     peripheral_transaction obs;
     forever begin
       @(posedge vif.mclk);
       if (!vif.puc_rst && vif.per_en) begin
-        obs = new();
+        obs          = new();
         obs.addr     = vif.per_addr;
         obs.is_write = (|vif.per_we);
         obs.strb     = vif.per_we;

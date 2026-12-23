@@ -38,18 +38,15 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Apply reset and launch the AHB4 memory model test.
 module peripheral_test (
+  // Shared interface for reset and stimulus.
   peripheral_design_if vif
 );
+  // Environment that owns the agent and scoreboard.
   peripheral_environment environment;
 
-  initial begin
-    environment = new(vif);
-    apply_reset();
-    environment.agent.generator.count = 8;
-    environment.run();
-  end
-
+  // Drive idle request signals and release reset on a falling clock edge.
   task apply_reset();
     vif.hresetn   = 1'b0;
     vif.hsel      = 1'b0;
@@ -63,7 +60,16 @@ module peripheral_test (
     vif.hwdata    = 32'h0;
     vif.hready    = 1'b1;
     repeat (3) @(negedge vif.hclk);
-    vif.hresetn   = 1'b1;
+    vif.hresetn = 1'b1;
     @(negedge vif.hclk);
   endtask
+
+  // Reset the bus and start the class environment.
+  initial begin : p_run_test
+    environment = new(vif);
+    apply_reset();
+    environment.agent.generator.count = 8;
+    environment.run();
+  end
+
 endmodule

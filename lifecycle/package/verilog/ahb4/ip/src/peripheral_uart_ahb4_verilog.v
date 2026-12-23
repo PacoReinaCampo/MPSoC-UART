@@ -38,49 +38,51 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose the AHB4 UART through the packaged Verilog pin interface.
 module peripheral_uart_ahb4_verilog (
   // Common and peripheral signals
-  input  wire         HRESETn,
-  input  wire         HCLK,
-  input  wire         rx_i,
-  output wire         tx_o,
-  output wire         event_o,
+  input  wire hreset_n,
+  input  wire hclk,
+  input  wire rx_i,
+  output wire tx_o,
+  output wire event_o,
 
   // AHB4 slave interface
-  input  wire [ 31:0] s_ahb4_haddr,
-  input  wire         s_ahb4_hsel,
-  input  wire [ 31:0] s_ahb4_hwdata,
-  output wire [ 31:0] s_ahb4_hrdata,
-  input  wire         s_ahb4_hwrite,
-  input  wire [  2:0] s_ahb4_hsize,
-  input  wire [  2:0] s_ahb4_hburst,
-  input  wire [  3:0] s_ahb4_hprot,
-  input  wire [  1:0] s_ahb4_htrans,
-  input  wire         s_ahb4_hmastlock,
-  input  wire         s_ahb4_hready,
-  output wire         s_ahb4_hreadyout,
-  output wire         s_ahb4_hresp
+  input  wire [31:0] s_ahb4_haddr,
+  input  wire        s_ahb4_hsel,
+  input  wire [31:0] s_ahb4_hwdata,
+  output wire [31:0] s_ahb4_hrdata,
+  input  wire        s_ahb4_hwrite,
+  input  wire [ 2:0] s_ahb4_hsize,
+  input  wire [ 2:0] s_ahb4_hburst,
+  input  wire [ 3:0] s_ahb4_hprot,
+  input  wire [ 1:0] s_ahb4_htrans,
+  input  wire        s_ahb4_hmastlock,
+  input  wire        s_ahb4_hready,
+  output wire        s_ahb4_hreadyout,
+  output wire        s_ahb4_hresp
 );
 
+  // Connect the packaged bus pins to the UART implementation.
   peripheral_uart_ahb4 u_peripheral (
-    .HADDR                  (s_ahb4_haddr),
-    .HRESETn                (HRESETn),
-    .HCLK                   (HCLK),
-    .HSEL                   (s_ahb4_hsel),
-    .HWDATA                 (s_ahb4_hwdata),
-    .HRDATA                 (s_ahb4_hrdata),
-    .HWRITE                 (s_ahb4_hwrite),
-    .HSIZE                  (s_ahb4_hsize),
-    .HBURST                 (s_ahb4_hburst),
-    .HPROT                  (s_ahb4_hprot),
-    .HTRANS                 (s_ahb4_htrans),
-    .HMASTLOCK              (s_ahb4_hmastlock),
-    .HREADY                 (s_ahb4_hready),
-    .HREADYOUT              (s_ahb4_hreadyout),
-    .HRESP                  (s_ahb4_hresp),
-    .rx_i                   (rx_i),
-    .tx_o                   (tx_o),
-    .event_o                (event_o)
+    .haddr    (s_ahb4_haddr),
+    .hreset_n (hreset_n),
+    .hclk     (hclk),
+    .hsel     (s_ahb4_hsel),
+    .hwdata   (s_ahb4_hwdata),
+    .hrdata   (s_ahb4_hrdata),
+    .hwrite   (s_ahb4_hwrite),
+    .hsize    (s_ahb4_hsize),
+    .hburst   (s_ahb4_hburst),
+    .hprot    (s_ahb4_hprot),
+    .htrans   (s_ahb4_htrans),
+    .hmastlock(s_ahb4_hmastlock),
+    .hready   (s_ahb4_hready),
+    .hreadyout(s_ahb4_hreadyout),
+    .hresp    (s_ahb4_hresp),
+    .rx_i     (rx_i),
+    .tx_o     (tx_o),
+    .event_o  (event_o)
   );
 
 endmodule

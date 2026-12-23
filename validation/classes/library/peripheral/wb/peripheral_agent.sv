@@ -38,21 +38,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Group Wishbone stimulus generation, bus driving and observation.
 class peripheral_agent;
+  // Components that produce, drive and observe transactions.
   peripheral_driver    driver;
   peripheral_monitor   monitor;
   peripheral_generator generator;
+  // FIFO of stimulus requests awaiting the driver.
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(virtual peripheral_design_if vif, mailbox #(peripheral_transaction) monitor_to_scoreboard);
+  // Create the stimulus mailbox and bind the driver and monitor to the bus.
+  function new(input virtual peripheral_design_if vif,  // Shared bus interface.
+               input mailbox#(peripheral_transaction) monitor_to_scoreboard  // Observed transfers.
+                 );
     generator_to_driver = new();
-    driver    = new(generator_to_driver, vif);
-    monitor   = new(monitor_to_scoreboard, vif);
-    generator = new(generator_to_driver);
+    driver              = new(generator_to_driver, vif);
+    monitor             = new(monitor_to_scoreboard, vif);
+    generator           = new(generator_to_driver);
   endfunction
 
+  // Start the driver, monitor and generator concurrently.
   task run();
-    fork
+    // Run stimulus and monitoring concurrently.
+    fork : blk_bus_workers
       driver.run();
       monitor.run();
       generator.run();

@@ -122,16 +122,16 @@ set reset [ipx::add_bus_interface HRESETn $core]
 set_property bus_type_vlnv xilinx.com:signal:reset:1.0 $reset
 set_property abstraction_type_vlnv xilinx.com:signal:reset_rtl:1.0 $reset
 set_property interface_mode slave $reset
-set_property physical_name HRESETn [ipx::add_port_map RST $reset]
+set_property physical_name hreset_n [ipx::add_port_map RST $reset]
 set_property value ACTIVE_LOW [ipx::add_bus_parameter POLARITY $reset]
 
 set clock [ipx::add_bus_interface HCLK $core]
 set_property bus_type_vlnv xilinx.com:signal:clock:1.0 $clock
 set_property abstraction_type_vlnv xilinx.com:signal:clock_rtl:1.0 $clock
 set_property interface_mode slave $clock
-set_property physical_name HCLK [ipx::add_port_map CLK $clock]
+set_property physical_name hclk [ipx::add_port_map CLK $clock]
 set_property value s_ahb4 [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
-set_property value HRESETn [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
+set_property value hreset_n [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
 
 ipx::create_xgui_files $core
 ipx::update_checksums $core

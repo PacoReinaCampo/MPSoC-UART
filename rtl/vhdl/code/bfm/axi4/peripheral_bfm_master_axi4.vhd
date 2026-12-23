@@ -40,72 +40,79 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- AXI4 master interface declaration for bus modeling.
 
 entity peripheral_bfm_master_axi4 is
   generic (
+    -- Bus widths used for address, data and control fields.
     AXI_ID_WIDTH   : integer := 4;
     AXI_ADDR_WIDTH : integer := 32;
     AXI_DATA_WIDTH : integer := 32;
     AXI_STRB_WIDTH : integer := 4
-    );
+  );
   port (
     -- Global Signals
-    aclk    : in std_logic;
-    aresetn : in std_logic;
+    aclk    : in    std_logic;
+    aresetn : in    std_logic;
 
     -- Write Address Channel
-    awid     : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    awaddr   : out std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-    awlen    : out std_logic_vector(7 downto 0);
-    awsize   : out std_logic_vector(2 downto 0);
-    awburst  : out std_logic_vector(1 downto 0);
-    awlock   : out std_logic;
-    awcache  : out std_logic_vector(3 downto 0);
-    awprot   : out std_logic_vector(2 downto 0);
-    awqos    : out std_logic_vector(3 downto 0);
-    awregion : out std_logic_vector(3 downto 0);
-    awvalid  : out std_logic;
-    awready  : in  std_logic;
+    awid     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    awaddr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    awlen    : out   std_logic_vector(7 downto 0);
+    awsize   : out   std_logic_vector(2 downto 0);
+    awburst  : out   std_logic_vector(1 downto 0);
+    awlock   : out   std_logic;
+    awcache  : out   std_logic_vector(3 downto 0);
+    awprot   : out   std_logic_vector(2 downto 0);
+    awqos    : out   std_logic_vector(3 downto 0);
+    awregion : out   std_logic_vector(3 downto 0);
+    awvalid  : out   std_logic;
+    awready  : in    std_logic;
 
     -- Write Data Channel
-    wdata  : out std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
-    wstrb  : out std_logic_vector(AXI_STRB_WIDTH-1 downto 0);
-    wlast  : out std_logic;
-    wvalid : out std_logic;
-    wready : in  std_logic;
+    wdata  : out   std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    wstrb  : out   std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
+    wlast  : out   std_logic;
+    wvalid : out   std_logic;
+    wready : in    std_logic;
 
     -- Write Response Channel
-    bid    : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    bresp  : in  std_logic_vector(1 downto 0);
-    bvalid : in  std_logic;
-    bready : out std_logic;
+    bid    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    bresp  : in    std_logic_vector(1 downto 0);
+    bvalid : in    std_logic;
+    bready : out   std_logic;
 
     -- Read Address Channel
-    arid     : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    araddr   : out std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-    arlen    : out std_logic_vector(7 downto 0);
-    arsize   : out std_logic_vector(2 downto 0);
-    arburst  : out std_logic_vector(1 downto 0);
-    arlock   : out std_logic;
-    arcache  : out std_logic_vector(3 downto 0);
-    arprot   : out std_logic_vector(2 downto 0);
-    arqos    : out std_logic_vector(3 downto 0);
-    arregion : out std_logic_vector(3 downto 0);
-    arvalid  : out std_logic;
-    arready  : in  std_logic;
+    arid     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    araddr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    arlen    : out   std_logic_vector(7 downto 0);
+    arsize   : out   std_logic_vector(2 downto 0);
+    arburst  : out   std_logic_vector(1 downto 0);
+    arlock   : out   std_logic;
+    arcache  : out   std_logic_vector(3 downto 0);
+    arprot   : out   std_logic_vector(2 downto 0);
+    arqos    : out   std_logic_vector(3 downto 0);
+    arregion : out   std_logic_vector(3 downto 0);
+    arvalid  : out   std_logic;
+    arready  : in    std_logic;
 
     -- Read Data Channel
-    rid    : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    rdata  : in  std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
-    rresp  : in  std_logic_vector(1 downto 0);
-    rlast  : in  std_logic;
-    rvalid : in  std_logic;
-    rready : out std_logic
-    );
-end peripheral_bfm_master_axi4;
+    rid    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    rdata  : in    std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    rresp  : in    std_logic_vector(1 downto 0);
+    rlast  : in    std_logic;
+    rvalid : in    std_logic;
+    rready : out   std_logic
+  );
+end entity peripheral_bfm_master_axi4;
+
+-- Interface stub with no bus drivers.
 
 architecture rtl of peripheral_bfm_master_axi4 is
+
 begin
-end rtl;
+
+end architecture rtl;

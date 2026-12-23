@@ -38,22 +38,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Circular FIFO with ready/valid transfers and synchronous clear.
 module peripheral_uart_fifo #(
+  // FIFO payload width and storage depth.
   parameter DATA_WIDTH       = 32,
   parameter BUFFER_DEPTH     = 2,
   parameter LOG_BUFFER_DEPTH = $clog2(BUFFER_DEPTH)
 ) (
+  // Clock and active-low asynchronous reset.
   input logic clk_i,
   input logic rstn_i,
 
+  // Clear occupancy and restart both pointers on the next clock edge.
   input logic clr_i,
 
+  // Number of occupied FIFO entries.
   output logic [LOG_BUFFER_DEPTH:0] elements_o,
 
+  // Output payload and associated handshake.
   output logic [DATA_WIDTH    -1:0] data_o,
   output logic                      valid_o,
   input  logic                      ready_i,
 
+  // Input handshake and payload signals.
   input  logic                      valid_i,
   input  logic [DATA_WIDTH    -1:0] data_i,
   output logic                      ready_o
@@ -64,14 +71,16 @@ module peripheral_uart_fifo #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Internal data structures
-  logic   [LOG_BUFFER_DEPTH-1:0] pointer_in;  // location to which we last wrote
-  logic   [LOG_BUFFER_DEPTH-1:0] pointer_out;  // location from which we last sent
-  logic   [LOG_BUFFER_DEPTH : 0] elements;  // number of elements in the buffer
-  logic   [DATA_WIDTH      -1:0] buffer                                           [BUFFER_DEPTH-1:0];
+  logic [LOG_BUFFER_DEPTH-1:0] pointer_in;  // location to which we last wrote
+  logic [LOG_BUFFER_DEPTH-1:0] pointer_out;  // location from which we last sent
+  logic [LOG_BUFFER_DEPTH : 0] elements;  // number of elements in the buffer
+  logic [DATA_WIDTH      -1:0] buffer                                           [BUFFER_DEPTH-1:0];
 
-  logic                          full;
+  // Inhibit writes once every FIFO entry is occupied.
+  logic full;
 
-  integer                        i;
+  // Index used to update the storage array.
+  integer i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -80,7 +89,8 @@ module peripheral_uart_fifo #(
   assign full       = (elements == BUFFER_DEPTH);
   assign elements_o = elements;
 
-  always @(posedge clk_i, negedge rstn_i) begin : elements_sequential
+  // Account for simultaneous enqueue and dequeue without changing the level.
+  always @(posedge clk_i, negedge rstn_i) begin : p_occupancy
     if (rstn_i == 1'b0) begin
       elements <= 0;
     end else begin
@@ -102,7 +112,8 @@ module peripheral_uart_fifo #(
     end
   end
 
-  always @(posedge clk_i, negedge rstn_i) begin : buffers_sequential
+  // Write accepted entries and clear storage on asynchronous reset.
+  always @(posedge clk_i, negedge rstn_i) begin : p_buffer_write
     if (rstn_i == 1'b0) begin
       for (i = 0; i < BUFFER_DEPTH; i = i + 1) begin
         buffer[i] <= 0;
@@ -115,7 +126,8 @@ module peripheral_uart_fifo #(
     end
   end
 
-  always @(posedge clk_i, negedge rstn_i) begin : sequential
+  // Advance accepted transfers, wrapping explicitly at the configured depth.
+  always @(posedge clk_i, negedge rstn_i) begin : p_pointers
     if (rstn_i == 1'b0) begin
       pointer_out <= 0;
       pointer_in  <= 0;

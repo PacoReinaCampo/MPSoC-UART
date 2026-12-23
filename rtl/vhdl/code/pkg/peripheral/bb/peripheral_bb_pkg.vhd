@@ -40,9 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
+-- BackBone interface constants for the controller and testbench.
 package peripheral_bb_pkg is
 
   ------------------------------------------------------------------------------
@@ -59,12 +60,16 @@ package peripheral_bb_pkg is
   constant MEMORY_SIZE : std_logic_vector(31 downto 0) := X"FFFFFFFF";
 
   -- openMSP430 BackBone 16-bit peripheral bus parameters (template_periph_16b)
-  constant BB_ADDR_WIDTH : integer := 14;
-  constant BB_DATA_WIDTH : integer := 16;
-  constant BB_WE_WIDTH   : integer := 2;
+  constant BB_ADDR_WIDTH : integer                       := 14;
+  constant BB_DATA_WIDTH : integer                       := 16;
+  constant BB_WE_WIDTH   : integer                       := 2;
   constant BB_BASE_ADDR  : std_logic_vector(14 downto 0) := "000000110010000"; -- 15'h0190
-  constant BB_BASE_WORD  : std_logic_vector(13 downto 0) := BB_BASE_ADDR(14 downto 1); -- 14'h00C8
-  constant BB_DEC_WD     : integer := 3;
+
+  -- Drop the low address bit for word selection.
+  constant BB_BASE_WORD : std_logic_vector(13 downto 0) := BB_BASE_ADDR(14 downto 1); -- 14'h00C8
+
+  -- Width of the local address decoder.
+  constant BB_DEC_WD : integer := 3;
 
   -- Register word offsets (0..3 -> byte offsets 0x0, 0x2, 0x4, 0x6)
   constant BB_CNTRL1 : std_logic_vector(1 downto 0) := "00";
@@ -72,4 +77,4 @@ package peripheral_bb_pkg is
   constant BB_CNTRL3 : std_logic_vector(1 downto 0) := "10";
   constant BB_CNTRL4 : std_logic_vector(1 downto 0) := "11";
 
-end peripheral_bb_pkg;
+end package peripheral_bb_pkg;

@@ -40,25 +40,31 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- BackBone slave interface declaration for bus modeling.
 
 entity peripheral_bfm_slave_bb is
   port (
     -- Global Signals
-    mclk     : in std_logic;
-    puc_rst  : in std_logic;
-    smclk_en : in std_logic;
+    mclk     : in    std_logic;
+    puc_rst  : in    std_logic;
+    smclk_en : in    std_logic;
 
     -- BackBone Slave Interface
-    per_addr : in  std_logic_vector(13 downto 0);
-    per_din  : in  std_logic_vector(15 downto 0);
-    per_dout : out std_logic_vector(15 downto 0);
-    per_en   : in  std_logic;
-    per_we   : in  std_logic_vector(1 downto 0)
-    );
-end peripheral_bfm_slave_bb;
+    per_addr : in    std_logic_vector(13 downto 0);
+    per_din  : in    std_logic_vector(15 downto 0);
+    per_dout : out   std_logic_vector(15 downto 0);
+    per_en   : in    std_logic;
+    per_we   : in    std_logic_vector(1 downto 0)
+  );
+end entity peripheral_bfm_slave_bb;
+
+-- Interface stub with no bus drivers.
 
 architecture rtl of peripheral_bfm_slave_bb is
+
 begin
-end rtl;
+
+end architecture rtl;

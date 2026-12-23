@@ -41,9 +41,20 @@
 
 import peripheral_wb_pkg::*;
 
+// Drive Wishbone transactions and check responses from the UART.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic wb_clk_i
 );
+  // UART register offsets, including aliases controlled by DLAB.
+  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
+  localparam [31:0] REG_IER_DLM = 32'h0000_0001;
+  localparam [31:0] REG_IIR_FCR = 32'h0000_0002;
+  localparam [31:0] REG_LCR = 32'h0000_0003;
+  localparam [31:0] REG_LSR = 32'h0000_0005;
+  localparam [31:0] REG_SCR = 32'h0000_0007;
+
+  // Reset and Wishbone request and response signals.
   logic                     wb_rst_i;
   logic [WB_ADDR_WIDTH-1:0] wb_adr_i;
   logic [WB_DATA_WIDTH-1:0] wb_dat_i;
@@ -58,13 +69,7 @@ interface peripheral_design_if (
   logic                     wb_err_o;
   logic                     wb_rty_o;
 
-  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
-  localparam [31:0] REG_IER_DLM     = 32'h0000_0001;
-  localparam [31:0] REG_IIR_FCR     = 32'h0000_0002;
-  localparam [31:0] REG_LCR         = 32'h0000_0003;
-  localparam [31:0] REG_LSR         = 32'h0000_0005;
-  localparam [31:0] REG_SCR         = 32'h0000_0007;
-
+  // Initialize the bus and release reset on a falling clock edge.
   task automatic reset_bus;
     wb_rst_i = 1'b1;
     wb_adr_i = '0;
@@ -80,7 +85,11 @@ interface peripheral_design_if (
     repeat (2) @(negedge wb_clk_i);
   endtask
 
-  task automatic wb_write(input logic [WB_ADDR_WIDTH-1:0] addr, input logic [7:0] value);
+  // Write the low data byte at the selected UART address.
+  task automatic wb_write(input logic [WB_ADDR_WIDTH-1:0] addr,  // Target address.
+                          input logic [7:0] value  // Write payload.
+                            );
+    // Timeout counter and transfer completion flags.
     int cycles;
     bit done;
     @(negedge wb_clk_i);
@@ -103,7 +112,11 @@ interface peripheral_design_if (
     @(posedge wb_clk_i);
   endtask
 
-  task automatic wb_read(input logic [WB_ADDR_WIDTH-1:0] addr, output logic [7:0] data_out);
+  // Read the low data byte at the selected UART address.
+  task automatic wb_read(input logic [WB_ADDR_WIDTH-1:0] addr,  // Target address.
+                         output logic [7:0] data_out  // Sampled readback.
+                           );
+    // Timeout counter and transfer completion flags.
     int cycles;
     bit done;
     @(negedge wb_clk_i);
@@ -129,14 +142,21 @@ interface peripheral_design_if (
     @(posedge wb_clk_i);
   endtask
 
-  task automatic wb_read_check(input logic [WB_ADDR_WIDTH-1:0] addr, input logic [7:0] expected);
+  // Compare the UART readback byte with the expected value.
+  task automatic wb_read_check(input logic [WB_ADDR_WIDTH-1:0] addr,  // Target address.
+                               input logic [7:0] expected  // Expected readback.
+                                 );
+    // Readback value used for the comparison.
     logic [7:0] rval;
     wb_read(addr, rval);
-    if (rval !== expected)
-      $fatal(1, "WB UART read at %h returned %h, expected %h", addr, rval, expected);
+    if (rval !== expected) $fatal(1, "WB UART read at %h returned %h, expected %h", addr, rval, expected);
   endtask
 
-  task automatic loopback_byte(input logic [7:0] tx_byte);
+  // Transmit a byte, poll for receive completion and check the returned data.
+  task automatic loopback_byte(
+  // Byte expected on the receive path.
+                               input logic [7:0] tx_byte);
+    // Status and data samples for bounded receive polling.
     logic [7:0] lsr_val;
     logic [7:0] rx_val;
     int         polls;
@@ -149,23 +169,24 @@ interface peripheral_design_if (
     end
     if (!got_rx) $fatal(1, "WB UART RX timeout waiting for byte %h", tx_byte);
     wb_read(REG_RBR_THR_DLL, rx_val);
-    if (rx_val !== tx_byte)
-      $fatal(1, "WB UART loopback mismatch: got %h expected %h", rx_val, tx_byte);
+    if (rx_val !== tx_byte) $fatal(1, "WB UART loopback mismatch: got %h expected %h", rx_val, tx_byte);
   endtask
 
+  // Reset the bus and exercise the UART registers and serial loopback.
   task automatic run;
+    // Start each directed sequence from idle bus signals.
     reset_bus();
-    wb_write     (REG_LCR, 8'h83);
+    wb_write(REG_LCR, 8'h83);
     wb_read_check(REG_LCR, 8'h83);
-    wb_write     (REG_RBR_THR_DLL, 8'h01);
+    wb_write(REG_RBR_THR_DLL, 8'h01);
     wb_read_check(REG_RBR_THR_DLL, 8'h01);
-    wb_write     (REG_IER_DLM, 8'h00);
+    wb_write(REG_IER_DLM, 8'h00);
     wb_read_check(REG_IER_DLM, 8'h00);
-    wb_write     (REG_LCR, 8'h03);
+    wb_write(REG_LCR, 8'h03);
     wb_read_check(REG_LCR, 8'h03);
-    wb_write     (REG_SCR, 8'h5A);
+    wb_write(REG_SCR, 8'h5A);
     wb_read_check(REG_SCR, 8'h5A);
-    wb_write     (REG_IIR_FCR, 8'h07);
+    wb_write(REG_IIR_FCR, 8'h07);
     loopback_byte(8'hA5);
     loopback_byte(8'h5A);
   endtask

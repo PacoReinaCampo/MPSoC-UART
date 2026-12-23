@@ -38,16 +38,24 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Translate transaction fields into TileLink bus transfers.
 class peripheral_driver;
+  // Virtual interface bound to the simulated bus.
   virtual peripheral_design_if vif;
+  // FIFO of stimulus requests awaiting the driver.
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(mailbox #(peripheral_transaction) generator_to_driver, virtual peripheral_design_if vif);
+  // Bind the request mailbox and virtual interface.
+  function new(input mailbox#(peripheral_transaction) generator_to_driver,  // Stimulus requests.
+               input virtual peripheral_design_if vif  // Shared bus interface.
+                 );
     this.generator_to_driver = generator_to_driver;
-    this.vif = vif;
+    this.vif                 = vif;
   endfunction
 
+  // Drive each queued transfer on the TileLink interface.
   task run();
+    // Request currently driven on the bus.
     peripheral_transaction tr;
     forever begin
       generator_to_driver.get(tr);
@@ -66,11 +74,11 @@ class peripheral_driver;
       while (vif.a_ready !== 1'b1) @(posedge vif.clk);
 
       @(negedge vif.clk);
-      vif.a_valid   = 1'b0;
+      vif.a_valid = 1'b0;
       @(posedge vif.clk);
       while (vif.d_valid !== 1'b1) @(posedge vif.clk);
       @(negedge vif.clk);
-      vif.d_ready   = 1'b0;
+      vif.d_ready = 1'b0;
     end
   endtask
 endclass

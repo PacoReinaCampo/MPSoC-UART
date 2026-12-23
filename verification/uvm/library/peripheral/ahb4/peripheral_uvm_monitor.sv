@@ -38,28 +38,41 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Collect AHB4 transfers for the reference model.
 class peripheral_uvm_monitor extends uvm_monitor;
   `uvm_component_utils(peripheral_uvm_monitor)
+  // Virtual interface bound to the simulated bus.
   virtual peripheral_design_if vif;
+  // Analysis port for completed transfers.
   uvm_analysis_port #(peripheral_uvm_sequence_item) item_collect_port;
 
-  function new(string name = "monitor", uvm_component parent = null);
+  // Pass the instance name and parent to the UVM component hierarchy.
+  function new(input string name = "monitor",  // Factory instance name.
+               input uvm_component parent = null  // Parent component.
+                 );
     super.new(name, parent);
     item_collect_port = new("item_collect_port", this);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Retrieve the virtual interface from the configuration database.
+  function void build_phase(
+  // UVM phase supplied by the scheduler.
+                            input uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
-  task run_phase(uvm_phase phase);
+  // Publish sampled transfers through the analysis port.
+  task run_phase(
+  // UVM phase supplied by the scheduler.
+                 input uvm_phase phase);
+    // Transaction assembled from the sampled bus signals.
     peripheral_uvm_sequence_item obs;
     forever begin
       @(posedge vif.hclk);
-      if (vif.hresetn && vif.hsel && vif.hready &&
-          (vif.htrans == HTRANS_NONSEQ || vif.htrans == HTRANS_SEQ)) begin
+      if (vif.hresetn && vif.hsel && vif.hready && (vif.htrans == HTRANS_NONSEQ || vif.htrans == HTRANS_SEQ)) begin
+        // Retain request fields until the response is sampled.
         logic [31:0] cap_addr;
         logic        cap_write;
         logic [ 2:0] cap_size;
@@ -69,11 +82,10 @@ class peripheral_uvm_monitor extends uvm_monitor;
         // Wait for data phase completion
         @(posedge vif.hclk);
         while (vif.hreadyout !== 1'b1) @(posedge vif.hclk);
-        obs = peripheral_uvm_sequence_item::type_id::create("obs");
+        obs          = peripheral_uvm_sequence_item::type_id::create("obs");
         obs.addr     = cap_addr;
         obs.is_write = cap_write;
-        obs.strb     = (cap_size == HSIZE_BYTE)  ? 4'b0001 :
-                       (cap_size == HSIZE_HWORD) ? 4'b0011 : 4'b1111;
+        obs.strb     = (cap_size == HSIZE_BYTE) ? 4'b0001 : (cap_size == HSIZE_HWORD) ? 4'b0011 : 4'b1111;
         obs.wdata    = vif.hwdata;
         obs.rdata    = vif.hrdata;
         obs.err      = (vif.hresp == HRESP_ERROR);

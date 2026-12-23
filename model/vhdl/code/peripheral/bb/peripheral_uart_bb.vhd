@@ -1,11 +1,14 @@
 -- UART register, FIFO, and serial-line model for BackBone.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- UART with a BackBone register interface.
 
 entity peripheral_uart_bb is
   generic (
+    -- Clock frequency in hertz, serial defaults, FIFO depths and address mapping.
     CLOCK_HZ      : integer               := 50000000;
     DEFAULT_BAUD  : integer               := 115200;
     TX_DEPTH      : integer               := 16;
@@ -14,71 +17,87 @@ entity peripheral_uart_bb is
     BASE_ADDR     : unsigned(31 downto 0) := x"00000180"
   );
   port (
-    mclk     : in  std_logic;
-    puc_rst  : in  std_logic;
+    -- BackBone clock, reset and bus signals.
+    mclk    : in    std_logic;
+    puc_rst : in    std_logic;
 
     -- Serial pins and interrupt output.
-    uart_rx  : in  std_logic;
-    uart_tx  : out std_logic;
-    irq      : out std_logic;
+    uart_rx : in    std_logic;
+    uart_tx : out   std_logic;
+    irq     : out   std_logic;
 
     -- BackBone bus interface.
-    per_addr : in  std_logic_vector(13 downto 0);
-    per_en   : in  std_logic;
-    per_we   : in  std_logic_vector(1 downto 0);
-    per_din  : in  std_logic_vector(15 downto 0);
-    per_dout : out std_logic_vector(15 downto 0)
+    per_addr : in    std_logic_vector(13 downto 0);
+    per_en   : in    std_logic;
+    per_we   : in    std_logic_vector(1 downto 0);
+    per_din  : in    std_logic_vector(15 downto 0);
+    per_dout : out   std_logic_vector(15 downto 0)
   );
-end entity;
+end entity peripheral_uart_bb;
+
+-- Compute serial timing, FIFO updates and bus responses from the current state.
 
 architecture rtl of peripheral_uart_bb is
-  subtype word_t is unsigned(31 downto 0);
-  constant BASE_MAX         : word_t  := x"FFFFFFDC";
 
   -- Little-endian register offsets in bytes from BASE_ADDR.
-  constant REG_DATA         : integer := 0;
-  constant REG_STATUS       : integer := 4;
-  constant REG_CONTROL      : integer := 8;
-  constant REG_BAUD         : integer := 12;
-  constant REG_FRAME        : integer := 16;
-  constant REG_IRQ_ENABLE   : integer := 20;
-  constant REG_IRQ_STATUS   : integer := 24;
-  constant REG_FIFO_LEVEL   : integer := 28;
-  constant REG_ERRORS       : integer := 32;
+  constant REG_DATA       : integer := 0;
+  constant REG_STATUS     : integer := 4;
+  constant REG_CONTROL    : integer := 8;
+  constant REG_BAUD       : integer := 12;
+  constant REG_FRAME      : integer := 16;
+  constant REG_IRQ_ENABLE : integer := 20;
+  constant REG_IRQ_STATUS : integer := 24;
+  constant REG_FIFO_LEVEL : integer := 28;
+  constant REG_ERRORS     : integer := 32;
 
   -- Register access results translated by the bus interface.
-  constant RESP_OKAY        : integer := 0;
-  constant RESP_SLVERR      : integer := 2;
-  constant RESP_DECERR      : integer := 3;
+  constant RESP_OKAY   : integer := 0;
+  constant RESP_SLVERR : integer := 2;
+  constant RESP_DECERR : integer := 3;
 
   -- Receive state machine, including recovery after a low stop bit.
-  constant RX_IDLE          : integer := 0;
-  constant RX_START         : integer := 1;
-  constant RX_DATA          : integer := 2;
-  constant RX_PARITY        : integer := 3;
-  constant RX_STOP          : integer := 4;
-  constant RX_WAIT_HIGH     : integer := 5;
+  constant STATE_RX_IDLE      : integer := 0;
+  constant STATE_RX_START     : integer := 1;
+  constant STATE_RX_DATA      : integer := 2;
+  constant STATE_RX_PARITY    : integer := 3;
+  constant STATE_RX_STOP      : integer := 4;
+  constant STATE_RX_WAIT_HIGH : integer := 5;
 
   -- BackBone protocol constants.
   constant BB_DATA_WIDTH    : integer := 16;
   constant BB_ADDRESS_WIDTH : integer := 14;
 
   -- Transfer size encodings and register and bus geometry.
-  constant SIZE_BYTE        : integer := 0;
-  constant SIZE_HALFWORD    : integer := 1;
-  constant SIZE_WORD        : integer := 2;
-  constant REGISTER_WIDTH   : integer := 32;
-  constant REGISTER_COUNT   : integer := 9;
-  constant BUS_BYTE_LANES   : integer := 2;
-  constant BUS_DATA_WIDTH   : integer := 16;
-  constant BUS_ADDR_WIDTH   : integer := 14;
+  constant SIZE_BYTE      : integer := 0;
+  constant SIZE_HALFWORD  : integer := 1;
+  constant SIZE_WORD      : integer := 2;
+  constant REGISTER_WIDTH : integer := 32;
+  constant REGISTER_COUNT : integer := 9;
+  constant BUS_BYTE_LANES : integer := 2;
+  constant BUS_DATA_WIDTH : integer := 16;
+  constant BUS_ADDR_WIDTH : integer := 14;
+
+  -- Representation of a bus word.
+
+  subtype word_t is unsigned(31 downto 0);
+
+  -- Highest base address that leaves space for every register.
+  constant BASE_MAX : word_t := x"FFFFFFDC";
 
   -- Persistent state for the UART and its bus interface.
+
   type tx_fifo_t is array (0 to TX_DEPTH - 1) of integer range 0 to 511;
+
+  -- Received words awaiting software reads.
+
   type rx_fifo_t is array (0 to RX_DEPTH - 1) of word_t;
+
+  -- Fields retained between bus cycles.
+
   type state_t is record
-    tx_fifo    : tx_fifo_t;
-    rx_fifo    : rx_fifo_t;
+    -- Queued transmit and receive words with occupancy tracking.
+    tx_fifo : tx_fifo_t;
+    rx_fifo : rx_fifo_t;
 
     -- UART configuration, interrupt enables, and sticky error flags.
     control    : integer;
@@ -88,307 +107,529 @@ architecture rtl of peripheral_uart_bb is
     errors     : integer;
 
     -- TX and RX FIFO read pointers, write pointers, and occupancy counts.
-    tr         : integer;
-    tw         : integer;
-    tc         : integer;
-    rr         : integer;
-    rw         : integer;
-    rc         : integer;
+    tr : integer;
+    tw : integer;
+    tc : integer;
+    rr : integer;
+    rw : integer;
+    rc : integer;
 
     -- Transmitter output, timing, and current frame.
-    tx_line    : integer;
-    tx_busy    : integer;
-    tx_phase   : integer;
-    tx_frame   : integer;
-    tx_length  : integer;
-    tx_index   : integer;
+    tx_line   : integer;
+    tx_busy   : integer;
+    tx_phase  : integer;
+    tx_frame  : integer;
+    tx_length : integer;
+    tx_index  : integer;
 
     -- Receiver state, timing, and partial frame.
-    rx_state   : integer;
-    rx_phase   : integer;
-    rx_data    : integer;
-    rx_index   : integer;
-    rx_stops   : integer;
-    rx_pe      : integer;
-    rx_fe      : integer;
+    rx_state : integer;
+    rx_phase : integer;
+    rx_data  : integer;
+    rx_index : integer;
+    rx_stops : integer;
+    rx_pe    : integer;
+    rx_fe    : integer;
 
     -- Upper half of DATA saved by the most recent low-half read.
-    data_high  : integer;
+    data_high : integer;
   end record;
 
   -- Read data and completion status for one register access.
+
   type result_t is record
+    -- Read data and error indicator.
     data : word_t;
     err  : integer;
   end record;
 
   -- Conversions, bit extraction, and bitwise operations for 32-bit register values.
-  function word(n : integer) return word_t is
+  -- Operands for the bit calculation.
+
+  function word (
+    -- Integer input to the conversion.
+    n : integer
+  ) return word_t is
   begin
+
     return to_unsigned(n, 32);
-  end function;
 
-  function uint_small(v : word_t) return integer is
+  end function word;
+
+  -- Convert a bounded unsigned quantity to an integer.
+
+  function uint_small (
+    -- Value to convert.
+    v : word_t
+  ) return integer is
   begin
+
     return to_integer(v);
-  end function;
 
-  function shl(v : word_t; n : integer) return word_t is
+  end function uint_small;
+
+  -- Shift a word left by the requested number of bits.
+
+  function shl (
+    -- Operands for the bit calculation.
+    v : word_t;
+    n : integer
+  ) return word_t is
   begin
+
     return shift_left(v, n);
-  end function;
 
-  function pow2(n : integer) return integer is
+  end function shl;
+
+  -- Compute a power of two for bit selection.
+
+  function pow2 (
+    -- Exponent for the bit weight.
+    n : integer
+  ) return integer is
   begin
+
     return to_integer(shift_left(to_unsigned(1, 32), n));
-  end function;
 
-  function field(v : word_t; lo, width : integer) return integer is
+  end function pow2;
+
+  -- Extract an unsigned field by position and width.
+
+  function field (
+    -- Operands for the bit calculation.
+    v : word_t;
+    lo : integer;
+    width : integer
+  ) return integer is
   begin
+
     return to_integer(shift_right(v, lo) and to_unsigned(pow2(width) - 1, 32));
-  end function;
 
-  function bitval(n, k : integer) return integer is
+  end function field;
+
+  -- Test a selected bit in the integer operand.
+
+  function bitval (
+    -- Operands for the bit calculation.
+    n : integer;
+    k : integer
+  ) return integer is
   begin
+
     return to_integer(shift_right(to_unsigned(n, 32), k) and to_unsigned(1, 32));
-  end function;
 
-  function has(n, k : integer) return boolean is
+  end function bitval;
+
+  -- Test a selected bit in the integer operand.
+
+  function has (
+    -- Operands for the bit calculation.
+    n : integer;
+    k : integer
+  ) return boolean is
   begin
+
     return bitval(n, k) = 1;
-  end function;
 
-  function iand(a, b : integer) return integer is
+  end function has;
+
+  -- Combine the integer operands bit by bit.
+
+  function iand (
+    -- Operands for the bit calculation.
+    a : integer;
+    b : integer
+  ) return integer is
   begin
+
     return to_integer(to_unsigned(a, 32) and to_unsigned(b, 32));
-  end function;
 
-  function ior(a, b : integer) return integer is
+  end function iand;
+
+  -- Combine the integer operands bit by bit.
+
+  function ior (
+    -- Operands for the bit calculation.
+    a : integer;
+    b : integer
+  ) return integer is
   begin
+
     return to_integer(to_unsigned(a, 32) or to_unsigned(b, 32));
-  end function;
+
+  end function ior;
 
   -- Convert single-bit ports to and from the integer values used by the model.
-  function bit_in(v : std_logic) return integer is
+  -- Operands for the bit calculation.
+
+  function bit_in (
+    -- Value to convert.
+    v : std_logic
+  ) return integer is
   begin
+
     if v = '1' then
       return 1;
     end if;
-    return 0;
-  end function;
 
-  function bit_out(v : integer) return std_logic is
+    return 0;
+
+  end function bit_in;
+
+  -- Convert a single bit between logic and integer representations.
+
+  function bit_out (
+    -- Value to convert.
+    v : integer
+  ) return std_logic is
   begin
+
     if v /= 0 then
       return '1';
     end if;
+
     return '0';
-  end function;
+
+  end function bit_out;
 
   -- Map a byte address to its 32-bit register offset. Return -1 outside the register window.
-  function decode(addr : word_t) return integer is
+
+  function decode (
+    -- Address of the requested register.
+    addr : word_t
+  ) return integer is
+
+    -- Address decoding and word selection.
     variable delta : word_t;
+
   begin
+
     if (addr < BASE_ADDR) then
       return (-1);
     end if;
+
     delta := (addr - BASE_ADDR);
+
     if (delta > word(35)) then
       return (-1);
     end if;
+
     return ((uint_small(delta) / 4) * 4);
-  end function;
+
+  end function decode;
 
   -- Select byte lanes from the address and transfer size. Return zero for an invalid size or alignment.
-  function lanes(addr : word_t; size : integer) return integer is
+
+  function lanes (
+    -- Transfer fields used for address or payload decoding.
+    addr : word_t;
+    size : integer
+  ) return integer is
+
+    -- Least significant bit position.
     variable lo : integer;
     variable n  : integer;
+
   begin
+
     if ((size < 0) or (size > 2)) then
       return 0;
     end if;
+
     lo := field(addr, 0, 2);
     n  := pow2(size);
+
     if (iand(lo, (n - 1)) /= 0) then
       return 0;
     end if;
+
     return ((pow2(n) - 1) * pow2(lo));
-  end function;
+
+  end function lanes;
 
   -- Expand each selected byte lane into eight mask bits for register reads and writes.
-  function byte_mask(m : integer) return word_t is
+  -- Operands for the bit calculation.
+
+  function byte_mask (
+    -- Mask of enabled byte lanes.
+    m : integer
+  ) return word_t is
+
+    -- Working value for the conversion.
     variable v : word_t;
+
   begin
+
     v := word(0);
-    for k in 0 to 4 - 1 loop
-      if has(m, k) then
-        v := (v or shl(word(255), (8 * k)));
+
+    for element_index in 0 to 4 - 1 loop
+
+      if has(m, element_index) then
+        v := (v or shl(word(255), (8 * element_index)));
       end if;
+
     end loop;
+
     return v;
-  end function;
+
+  end function byte_mask;
 
   -- Compute the parity bit over the configured data width. Mode 2 selects odd parity.
-  function parity_bit(data : integer; width : integer; mode : integer) return integer is
+
+  function parity_bit (
+    -- Payload, encoded width and parity selection.
+    data : integer;
+    width : integer;
+    mode : integer
+  ) return integer is
+
+    -- Intermediate value for the calculation.
     variable p : integer;
+
   begin
+
     p := 0;
-    for k in 0 to 9 - 1 loop
-      if (k < width) then
-        p := ((p + bitval(data, k)) mod 2);
+
+    for element_index in 0 to 9 - 1 loop
+
+      if (element_index < width) then
+        p := ((p + bitval(data, element_index)) mod 2);
       end if;
+
     end loop;
+
     if (mode = 2) then
       p := (1 - p);
     end if;
+
     return p;
-  end function;
+
+  end function parity_bit;
 
   -- Advance a circular FIFO pointer, wrapping at the configured depth.
-  function next_ptr(p : integer; depth : integer) return integer is
+
+  function next_ptr (
+    -- Current pointer and circular buffer depth.
+    p : integer;
+    depth : integer
+  ) return integer is
   begin
+
     if (p = (depth - 1)) then
       return 0;
     end if;
+
     return (p + 1);
-  end function;
+
+  end function next_ptr;
 
   -- Report FIFO availability, TX and RX activity, sticky errors, and complete TX drain.
-  function status_value(s : state_t) return integer is
+
+  function status_value (
+    -- State of the UART and its bus interface.
+    s : state_t
+  ) return integer is
+
+    -- Working value for the conversion.
     variable v : integer;
+
   begin
+
     v := 0;
+
     if (s.rc > 0) then
       v := (v + 1);
     end if;
+
     if (s.tc < TX_DEPTH) then
       v := (v + 2);
     end if;
+
     if (s.tc = 0) then
       v := (v + 4);
     end if;
+
     if (s.tx_busy = 1) then
       v := (v + 8);
     end if;
-    if ((s.rx_state /= RX_IDLE) and (s.rx_state /= RX_WAIT_HIGH)) then
+
+    if ((s.rx_state /= STATE_RX_IDLE) and (s.rx_state /= STATE_RX_WAIT_HIGH)) then
       v := (v + 16);
     end if;
+
     if (s.rc = RX_DEPTH) then
       v := (v + 32);
     end if;
+
     if (s.errors /= 0) then
       v := (v + 64);
     end if;
+
     if ((s.tc = 0) and (s.tx_busy = 0)) then
       v := (v + 128);
     end if;
+
     return v;
-  end function;
+
+  end function status_value;
 
   -- Report raw interrupt causes for RX data, TX FIFO empty, TX drain, and sticky errors.
-  function irq_value(s : state_t) return integer is
+
+  function irq_value (
+    -- State of the UART and its bus interface.
+    s : state_t
+  ) return integer is
+
+    -- Working value for the conversion.
     variable v : integer;
+
   begin
+
     v := 0;
+
     if (s.rc > 0) then
       v := (v + 1);
     end if;
+
     if (s.tc = 0) then
       v := (v + 2);
     end if;
+
     if ((s.tc = 0) and (s.tx_busy = 0)) then
       v := (v + 4);
     end if;
+
     if (s.errors /= 0) then
       v := (v + 8);
     end if;
+
     return v;
-  end function;
+
+  end function irq_value;
 
   -- Read a register value without side effects, including a look at the oldest RX entry.
-  function peek_reg(s : state_t; offset : integer) return word_t is
+
+  function peek_reg (
+    -- UART state and inputs for this update.
+    s : state_t;
+    offset : integer
+  ) return word_t is
   begin
+
     if (offset = REG_DATA) then
       if (s.rc > 0) then
         return s.rx_fifo(s.rr);
       end if;
       return word(0);
     end if;
+
     if (offset = REG_STATUS) then
       return word(status_value(s));
     end if;
+
     if (offset = REG_CONTROL) then
       return word(s.control);
     end if;
+
     if (offset = REG_BAUD) then
       return word(s.baud);
     end if;
+
     if (offset = REG_FRAME) then
       return word(s.frame);
     end if;
+
     if (offset = REG_IRQ_ENABLE) then
       return word(s.irq_enable);
     end if;
+
     if (offset = REG_IRQ_STATUS) then
       return word(irq_value(s));
     end if;
+
     if (offset = REG_FIFO_LEVEL) then
       -- FIFO_LEVEL packs TX occupancy in the low half and RX occupancy in the high half.
       return (word(s.tc) or shl(word(s.rc), 16));
     end if;
+
     if (offset = REG_ERRORS) then
       return word(s.errors);
     end if;
+
     return word(0);
-  end function;
+
+  end function peek_reg;
 
   -- Cancel the current transmission and drive the line idle. Queued TX entries are retained.
-  procedure abort_tx(variable s : inout state_t) is
+
+  procedure abort_tx (
+    -- State of the UART and its bus interface.
+    variable s : inout state_t
+  ) is
   begin
+
     s.tx_line   := 1;
     s.tx_busy   := 0;
     s.tx_phase  := 0;
     s.tx_index  := 0;
     s.tx_length := 0;
     s.tx_frame  := 0;
-  end procedure;
+
+  end procedure abort_tx;
 
   -- Discard the partial RX frame and return the receiver to idle. Queued RX entries are retained.
-  procedure abort_rx(variable s : inout state_t) is
+
+  procedure abort_rx (
+    -- State of the UART and its bus interface.
+    variable s : inout state_t
+  ) is
   begin
-    s.rx_state := RX_IDLE;
+
+    s.rx_state := STATE_RX_IDLE;
     s.rx_phase := 0;
     s.rx_data  := 0;
     s.rx_index := 0;
     s.rx_stops := 0;
     s.rx_pe    := 0;
     s.rx_fe    := 0;
-  end procedure;
+
+  end procedure abort_rx;
 
   -- Apply byte enables, register access rules, and FIFO side effects for one bus access.
-  procedure access_reg(
+
+  procedure access_reg (
+    -- Working copy of the modeled state.
     variable s : inout state_t;
+    -- Transfer fields used for address or payload decoding.
     addr : in word_t;
-    wr : in integer;
+    wr   : in integer;
     data : in word_t;
     mask : in integer;
+    -- Intermediate result of the operation.
     variable result : out result_t
   ) is
+
+    -- Address decoding and word selection.
     variable offset : integer;
     variable value  : word_t;
     variable m      : word_t;
     variable width  : integer;
     variable parity : integer;
+
   begin
+
     -- Reject unmapped addresses before any side effects. A DATA read pops an available RX entry.
     result.data := word(0);
     result.err  := RESP_OKAY;
     offset      := decode(addr);
+
     if (offset < 0) then
       result.err := RESP_DECERR;
       return;
     end if;
+
     m := byte_mask(mask);
+
     if (wr = 0) then
       result.data := (peek_reg(s, offset) and m);
       if ((offset = REG_DATA) and (s.rc > 0)) then
@@ -397,6 +638,7 @@ architecture rtl of peripheral_uart_bb is
       end if;
       return;
     end if;
+
     if (mask = 0) then
       return;
     end if;
@@ -421,6 +663,7 @@ architecture rtl of peripheral_uart_bb is
       s.errors := iand(s.errors, (15 - field((data and m), 0, 4)));
       return;
     end if;
+
     if ((offset = REG_STATUS) or (offset = REG_IRQ_STATUS) or (offset = REG_FIFO_LEVEL)) then
       result.err := RESP_SLVERR;
       return;
@@ -428,6 +671,7 @@ architecture rtl of peripheral_uart_bb is
 
     -- Merge enabled bytes before validating control and configuration writes.
     value := ((peek_reg(s, offset) and (not m)) or (data and m));
+
     if (offset = REG_CONTROL) then
       if (value > word(7)) then
         result.err := RESP_SLVERR;
@@ -442,13 +686,14 @@ architecture rtl of peripheral_uart_bb is
         abort_rx(s);
       end if;
     end if;
+
     if (offset = REG_IRQ_ENABLE) then
       s.irq_enable := field(value, 0, 4);
     end if;
 
     -- Change baud or framing only when TX and RX are idle and both FIFOs are empty.
     if ((offset = REG_BAUD) or (offset = REG_FRAME)) then
-      if ((s.tx_busy = 1) or (s.tc /= 0) or (s.rx_state /= RX_IDLE) or (s.rc /= 0)) then
+      if ((s.tx_busy = 1) or (s.tc /= 0) or (s.rx_state /= STATE_RX_IDLE) or (s.rc /= 0)) then
         result.err := RESP_SLVERR;
         return;
       end if;
@@ -471,15 +716,24 @@ architecture rtl of peripheral_uart_bb is
       abort_tx(s);
       abort_rx(s);
     end if;
-  end procedure;
+
+  end procedure access_reg;
 
   -- Pop one TX entry and pack the start bit, LSB-first data, optional parity, and stop bits.
-  procedure start_tx(variable s : inout state_t) is
+
+  procedure start_tx (
+    -- State of the UART and its bus interface.
+    variable s : inout state_t
+  ) is
+
+    -- Frame data, length and parity information.
     variable data  : integer;
     variable width : integer;
     variable mode  : integer;
     variable stops : integer;
+
   begin
+
     data        := s.tx_fifo(s.tr);
     s.tr        := next_ptr(s.tr, TX_DEPTH);
     s.tc        := (s.tc - 1);
@@ -488,27 +742,42 @@ architecture rtl of peripheral_uart_bb is
     stops       := (1 + bitval(s.frame, 6));
     s.tx_frame  := (2 * data);
     s.tx_length := (1 + width);
+
     if (mode /= 0) then
       s.tx_frame  := (s.tx_frame + (parity_bit(data, width, mode) * pow2(s.tx_length)));
       s.tx_length := (s.tx_length + 1);
     end if;
+
     s.tx_frame  := (s.tx_frame + ((pow2(stops) - 1) * pow2(s.tx_length)));
     s.tx_length := (s.tx_length + stops);
     s.tx_index  := 0;
     s.tx_line   := 0;
     s.tx_busy   := 1;
-  end procedure;
+
+  end procedure start_tx;
 
   -- Latch receive errors and enqueue the completed frame if the RX FIFO has room.
-  procedure finish_rx(variable s : inout state_t; line : in integer) is
+
+  procedure finish_rx (
+    -- Working copy of the modeled state.
+    variable s : inout state_t;
+    -- Serial input sampled for this update.
+    line : in integer
+  ) is
+
+    -- Working value for the conversion.
     variable v : word_t;
+
   begin
+
     if (s.rx_pe = 1) then
       s.errors := ior(s.errors, 1);
     end if;
+
     if (s.rx_fe = 1) then
       s.errors := ior(s.errors, 2);
     end if;
+
     if (s.rc = RX_DEPTH) then
       s.errors := ior(s.errors, 4);
     else
@@ -521,71 +790,85 @@ architecture rtl of peripheral_uart_bb is
 
     -- Wait for the line to return high if the final stop sample was low.
     abort_rx(s);
+
     if (line = 0) then
-      s.rx_state := RX_WAIT_HIGH;
+      s.rx_state := STATE_RX_WAIT_HIGH;
     end if;
-  end procedure;
+
+  end procedure finish_rx;
 
   -- Advance the independent receive and transmit timing on each peripheral clock.
-  procedure tick_uart(variable s : inout state_t; rx : in integer) is
+
+  procedure tick_uart (
+    -- Working copy of the modeled state.
+    variable s : inout state_t;
+    -- Serial input sampled for this update.
+    rx : in integer
+  ) is
+
+    -- Sampled serial line value.
     variable line      : integer;
     variable threshold : integer;
     variable width     : integer;
     variable mode      : integer;
     variable stops     : integer;
+
   begin
+
     -- In loopback, sample TX before advancing the transmitter for this clock.
     line := rx;
+
     if has(s.control, 2) then
       line := s.tx_line;
     end if;
+
     width := (s.frame mod 16);
     mode  := ((s.frame / 16) mod 4);
     stops := (1 + bitval(s.frame, 6));
 
     -- Receive a frame by sampling near the center of each bit.
     if has(s.control, 1) then
-      if (s.rx_state = RX_WAIT_HIGH) then
+      if (s.rx_state = STATE_RX_WAIT_HIGH) then
         if (line = 1) then
-          s.rx_state := RX_IDLE;
+          s.rx_state := STATE_RX_IDLE;
         end if;
       else
-        if (s.rx_state = RX_IDLE) then
+        if (s.rx_state = STATE_RX_IDLE) then
           if (line = 0) then
             abort_rx(s);
-            s.rx_state := RX_START;
+            s.rx_state := STATE_RX_START;
           end if;
         else
           -- Use a half-bit delay to confirm the start bit and full-bit delays thereafter.
           s.rx_phase := (s.rx_phase + (2 * s.baud));
           threshold  := (2 * CLOCK_HZ);
-          if (s.rx_state = RX_START) then
+          if (s.rx_state = STATE_RX_START) then
             threshold := CLOCK_HZ;
           end if;
           if (s.rx_phase >= threshold) then
             s.rx_phase := (s.rx_phase - threshold);
-            if (s.rx_state = RX_START) then
+            if (s.rx_state = STATE_RX_START) then
               if (line = 1) then
                 abort_rx(s);
               else
-                s.rx_state := RX_DATA;
+                s.rx_state := STATE_RX_DATA;
               end if;
             else
-              if (s.rx_state = RX_DATA) then
+              if (s.rx_state = STATE_RX_DATA) then
                 s.rx_data  := (s.rx_data + (line * pow2(s.rx_index)));
                 s.rx_index := (s.rx_index + 1);
                 if (s.rx_index = width) then
-                  s.rx_state := RX_STOP;
+                  s.rx_state := STATE_RX_STOP;
                   if (mode /= 0) then
-                    s.rx_state := RX_PARITY;
+                    s.rx_state := STATE_RX_PARITY;
                   end if;
                 end if;
               else
-                if (s.rx_state = RX_PARITY) then
+                if (s.rx_state = STATE_RX_PARITY) then
                   if (line /= parity_bit(s.rx_data, width, mode)) then
                     s.rx_pe := 1;
                   end if;
-                  s.rx_state := RX_STOP;
+                  s.rx_state := STATE_RX_STOP;
                 else
                   if (line = 0) then
                     s.rx_fe := 1;
@@ -626,12 +909,18 @@ architecture rtl of peripheral_uart_bb is
         end if;
       end if;
     end if;
-  end procedure;
+
+  end procedure tick_uart;
 
   -- Clear the FIFOs and pending bus state, restore UART defaults, and idle the TX line.
+
   function reset_state return state_t is
+
+    -- Working copy of the modeled state.
     variable s : state_t;
+
   begin
+
     s.control    := 0;
     s.baud       := 0;
     s.frame      := 0;
@@ -659,11 +948,16 @@ architecture rtl of peripheral_uart_bb is
     s.data_high  := 0;
 
     -- Clear both FIFO memories.
-    for k in 0 to TX_DEPTH - 1 loop
-      s.tx_fifo(k) := 0;
+    for element_index in 0 to TX_DEPTH - 1 loop
+
+      s.tx_fifo(element_index) := 0;
+
     end loop;
-    for k in 0 to RX_DEPTH - 1 loop
-      s.rx_fifo(k) := word(0);
+
+    for element_index in 0 to RX_DEPTH - 1 loop
+
+      s.rx_fifo(element_index) := word(0);
+
     end loop;
 
     -- Enable TX and RX with loopback disabled and the line idle high.
@@ -672,29 +966,46 @@ architecture rtl of peripheral_uart_bb is
     s.frame   := DEFAULT_FRAME;
     s.tx_line := 1;
     return s;
-  end function;
 
-  signal q, next_state : state_t := reset_state;
+  end function reset_state;
+
+  -- Registered state and its combinational successor.
+  signal current_state : state_t := reset_state;
+  signal next_state    : state_t := reset_state;
+
 begin
 
   -- Validate UART timing, FIFO ranges, and the bus address configuration.
-  assert ((CLOCK_HZ >= 8) and (CLOCK_HZ <= 900000000)) report "Invalid UART or bus generic" severity failure;
-  assert ((DEFAULT_BAUD > 0)
+  a_clock_hz_range : assert ((CLOCK_HZ >= 8) and (CLOCK_HZ <= 900000000))
+    report "Invalid UART or bus generic" severity failure;
+  -- Check supported values for default baud.
+  a_default_baud_range : assert ((DEFAULT_BAUD > 0)
     and (DEFAULT_BAUD <= (CLOCK_HZ / 8)))
     report "Invalid UART or bus generic" severity failure;
-  assert ((TX_DEPTH >= 1) and (TX_DEPTH <= 65535)) report "Invalid UART or bus generic" severity failure;
-  assert ((RX_DEPTH >= 1) and (RX_DEPTH <= 65535)) report "Invalid UART or bus generic" severity failure;
-  assert ((DEFAULT_FRAME >= 0)
+  -- Check the supported tx depth range.
+  a_tx_depth_range : assert ((TX_DEPTH >= 1) and (TX_DEPTH <= 65535))
+    report "Invalid UART or bus generic" severity failure;
+  -- Check supported values for rx depth.
+  a_rx_depth_range : assert ((RX_DEPTH >= 1) and (RX_DEPTH <= 65535))
+    report "Invalid UART or bus generic" severity failure;
+  -- Check supported values for default frame.
+  a_default_frame_range : assert ((DEFAULT_FRAME >= 0)
     and (DEFAULT_FRAME <= 127)
     and ((DEFAULT_FRAME mod 16) >= 5)
     and ((DEFAULT_FRAME mod 16) <= 9)
     and (((DEFAULT_FRAME / 16) mod 4) /= 3))
     report "Invalid UART or bus generic" severity failure;
-  assert (field(BASE_ADDR, 0, 2) = 0) report "Invalid UART or bus generic" severity failure;
-  assert (BASE_ADDR <= word(32732)) report "Invalid UART or bus generic" severity failure;
+  -- Require a word-aligned base address.
+  a_base_alignment : assert (field(BASE_ADDR, 0, 2) = 0)
+    report "Invalid UART or bus generic" severity failure;
+  -- Reject windows that would wrap the address space.
+  a_base_address_range : assert (BASE_ADDR <= word(32732))
+    report "Invalid UART or bus generic" severity failure;
 
   -- Drive bus and UART outputs and compute the next state from the current clock cycle.
-  next_logic : process(all)
+  p_next_logic : process (all)
+
+    -- Working copy of the modeled state.
     variable s          : state_t;
     variable res        : result_t;
     variable addr       : word_t;
@@ -709,7 +1020,9 @@ begin
     variable p_per_we   : integer;
     variable p_per_din  : integer;
     variable p_per_dout : integer;
+
   begin
+
     p_puc_rst  := bit_in(puc_rst);
     p_uart_rx  := bit_in(uart_rx);
     p_uart_tx  := 0;
@@ -719,10 +1032,11 @@ begin
     p_per_we   := to_integer(unsigned(per_we));
     p_per_din  := to_integer(unsigned(per_din));
     p_per_dout := 0;
-    s          := q;
+    s          := current_state;
     res.data   := word(0);
     res.err    := RESP_OKAY;
     p_uart_tx  := 1;
+
     if (p_puc_rst = 1) then
       s := reset_state;
     else
@@ -764,15 +1078,19 @@ begin
     uart_tx    <= bit_out(p_uart_tx);
     irq        <= bit_out(p_irq);
     per_dout   <= std_logic_vector(to_unsigned(p_per_dout, 16));
-  end process;
+
+  end process p_next_logic;
 
   -- Commit the next state on the clock edge and apply the interface reset.
-  registers : process(mclk, puc_rst)
+  p_registers : process (mclk, puc_rst)
   begin
+
     if puc_rst = '1' then
-      q <= reset_state;
+      current_state <= reset_state;
     elsif rising_edge(mclk) then
-      q <= next_state;
+      current_state <= next_state;
     end if;
-  end process;
-end architecture;
+
+  end process p_registers;
+
+end architecture rtl;

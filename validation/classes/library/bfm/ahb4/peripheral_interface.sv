@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the AHB4 bus between the driver, monitor and memory model.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic hclk
 );
+  // Reset, address phase controls and data phase responses.
   logic        hresetn;
   logic        hsel;
   logic [31:0] haddr;

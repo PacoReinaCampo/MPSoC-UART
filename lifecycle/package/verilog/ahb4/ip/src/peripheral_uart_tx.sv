@@ -38,7 +38,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Transmit a buffered byte with programmable parity and stop intervals.
 module peripheral_uart_tx (
+  // Clock and active-low asynchronous reset.
   input  logic        clk_i,
   input  logic        rstn_i,
   output logic        tx_o,
@@ -57,32 +59,41 @@ module peripheral_uart_tx (
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  parameter [2:0] IDLE = 3'b110;
-  parameter [2:0] START_BIT = 3'b101;
-  parameter [2:0] DATA = 3'b100;
-  parameter [2:0] PARITY = 3'b011;
-  parameter [2:0] STOP_BIT_FIRST = 3'b010;
-  parameter [2:0] STOP_BIT_LAST = 3'b001;
+  // Serial frame phase encodings.
+  parameter [2:0] STATE_IDLE = 3'b110;
+  parameter [2:0] STATE_START_BIT = 3'b101;
+  parameter [2:0] STATE_DATA = 3'b100;
+  parameter [2:0] STATE_PARITY = 3'b011;
+  parameter [2:0] STATE_STOP_BIT_FIRST = 3'b010;
+  parameter [2:0] STATE_STOP_BIT_LAST = 3'b001;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  logic [2:0] CS, NS;
+  // Registered serial phase and combinational successor.
+  logic [2:0] current_state;
+  logic [2:0] next_state;
 
-  logic [ 7:0] reg_data;
-  logic [ 7:0] reg_data_next;
+  // Current and next contents of the serial shift register.
+  logic [7:0] shift_data;
+  logic [7:0] shift_data_next;
 
-  logic [ 2:0] reg_bit_count;
-  logic [ 2:0] reg_bit_count_next;
+  // Current and next positions in the serial payload.
+  logic [2:0] bit_count;
+  logic [2:0] bit_count_next;
 
-  logic [ 2:0] s_target_bits;
+  // Index of the last payload bit for this frame length.
+  logic [2:0] target_bits;
 
-  logic        parity_bit;
-  logic        parity_bit_next;
+  // Current and next parity accumulators.
+  logic parity_bit;
+  logic parity_bit_next;
 
-  logic        sampleData;
+  // Enable payload capture at the selected bit boundary.
+  logic sample_data;
 
+  // Baud divider, count enable and end-of-bit indication.
   logic [15:0] baud_cnt;
   logic        baudgen_en;
   logic        bit_done;
@@ -91,113 +102,117 @@ module peripheral_uart_tx (
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign busy_o = (CS != IDLE);
+  assign busy_o = (current_state != STATE_IDLE);
 
-  always @(*) begin
+  // Convert the two-bit length selection to the index of the last data bit.
+  always @(*) begin : p_word_length
     case (cfg_bits_i)
-      2'b00: s_target_bits = 3'h4;
-      2'b01: s_target_bits = 3'h5;
-      2'b10: s_target_bits = 3'h6;
-      2'b11: s_target_bits = 3'h7;
+      2'b00: target_bits = 3'h4;
+      2'b01: target_bits = 3'h5;
+      2'b10: target_bits = 3'h6;
+      2'b11: target_bits = 3'h7;
     endcase
   end
 
-  always @(*) begin
-    NS                 = CS;
-    tx_o               = 1'b1;
-    sampleData         = 1'b0;
-    reg_bit_count_next = reg_bit_count;
-    reg_data_next      = {1'b1, reg_data[7:1]};
-    tx_ready_o         = 1'b0;
-    baudgen_en         = 1'b0;
-    parity_bit_next    = parity_bit;
-    case (CS)
-      IDLE: begin
+  // Select the next transmit phase and drive the serial line for the current bit.
+  always @(*) begin : p_tx_decode
+    next_state      = current_state;
+    tx_o            = 1'b1;
+    sample_data     = 1'b0;
+    bit_count_next  = bit_count;
+    shift_data_next = {1'b1, shift_data[7:1]};
+    tx_ready_o      = 1'b0;
+    baudgen_en      = 1'b0;
+    parity_bit_next = parity_bit;
+    case (current_state)
+      STATE_IDLE: begin
         if (cfg_en_i) begin
           tx_ready_o = 1'b1;
           if (tx_valid_i) begin
-            NS            = START_BIT;
-            sampleData    = 1'b1;
-            reg_data_next = tx_data_i;
+            next_state      = STATE_START_BIT;
+            sample_data     = 1'b1;
+            shift_data_next = tx_data_i;
           end
         end
       end
-      START_BIT: begin
+      STATE_START_BIT: begin
         tx_o            = 1'b0;
         parity_bit_next = 1'b0;
         baudgen_en      = 1'b1;
-        if (bit_done) NS = DATA;
+        if (bit_done) next_state = STATE_DATA;
       end
-      DATA: begin
-        tx_o            = reg_data[0];
+      STATE_DATA: begin
+        tx_o            = shift_data[0];
         baudgen_en      = 1'b1;
-        parity_bit_next = parity_bit ^ reg_data[0];
+        parity_bit_next = parity_bit ^ shift_data[0];
         if (bit_done) begin
-          if (reg_bit_count == s_target_bits) begin
-            reg_bit_count_next = 'h0;
+          if (bit_count == target_bits) begin
+            bit_count_next = 'h0;
             if (cfg_parity_en_i) begin
-              NS = PARITY;
+              next_state = STATE_PARITY;
             end else begin
-              NS = STOP_BIT_FIRST;
+              next_state = STATE_STOP_BIT_FIRST;
             end
           end else begin
-            reg_bit_count_next = reg_bit_count + 1;
-            sampleData         = 1'b1;
+            bit_count_next = bit_count + 1;
+            sample_data    = 1'b1;
           end
         end
       end
-      PARITY: begin
+      STATE_PARITY: begin
         tx_o       = parity_bit;
         baudgen_en = 1'b1;
-        if (bit_done) NS = STOP_BIT_FIRST;
+        if (bit_done) next_state = STATE_STOP_BIT_FIRST;
       end
-      STOP_BIT_FIRST: begin
+      STATE_STOP_BIT_FIRST: begin
         tx_o       = 1'b1;
         baudgen_en = 1'b1;
         if (bit_done) begin
           if (cfg_stop_bits_i) begin
-            NS = STOP_BIT_LAST;
+            next_state = STATE_STOP_BIT_LAST;
           end else begin
-            NS = IDLE;
+            next_state = STATE_IDLE;
           end
         end
       end
-      STOP_BIT_LAST: begin
+      STATE_STOP_BIT_LAST: begin
         tx_o       = 1'b1;
         baudgen_en = 1'b1;
         if (bit_done) begin
-          NS = IDLE;
+          next_state = STATE_IDLE;
         end
       end
       default: begin
-        NS = IDLE;
+        next_state = STATE_IDLE;
       end
     endcase
   end
 
-  always @(posedge clk_i or negedge rstn_i) begin
+  // Register the transmit phase, payload and running parity on the rising clock edge.
+  always @(posedge clk_i or negedge rstn_i) begin : p_tx_registers
     if (rstn_i == 1'b0) begin
-      CS            <= IDLE;
-      reg_data      <= 8'hFF;
-      reg_bit_count <= 'h0;
+      current_state <= STATE_IDLE;
+      shift_data    <= 8'hFF;
+      bit_count     <= 'h0;
       parity_bit    <= 1'b0;
     end else begin
       if (bit_done) begin
         parity_bit <= parity_bit_next;
       end
-      if (sampleData) begin
-        reg_data <= reg_data_next;
+      if (sample_data) begin
+        shift_data <= shift_data_next;
       end
-      reg_bit_count <= reg_bit_count_next;
+      bit_count <= bit_count_next;
       if (cfg_en_i) begin
-        CS <= NS;
+        current_state <= next_state;
       end else begin
-        CS <= IDLE;
+        current_state <= STATE_IDLE;
       end
     end
   end
 
-  always @(posedge clk_i or negedge rstn_i) begin
+  // Count enabled clocks until the configured bit interval expires.
+  always @(posedge clk_i or negedge rstn_i) begin : p_baud_timer
     if (rstn_i == 1'b0) begin
       baud_cnt <= 'h0;
       bit_done <= 1'b0;

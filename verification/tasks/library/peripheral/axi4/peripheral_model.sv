@@ -41,9 +41,20 @@
 
 import peripheral_axi4_pkg::*;
 
+// Drive AXI4 transactions and check responses from the UART.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic aclk
 );
+  // UART register offsets, including aliases controlled by DLAB.
+  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
+  localparam [31:0] REG_IER_DLM = 32'h0000_0004;
+  localparam [31:0] REG_IIR_FCR = 32'h0000_0008;
+  localparam [31:0] REG_LCR = 32'h0000_000C;
+  localparam [31:0] REG_LSR = 32'h0000_0014;
+  localparam [31:0] REG_SCR = 32'h0000_001C;
+
+  // Reset and write address channel.
   logic        aresetn;
   logic [ 3:0] awid;
   logic [31:0] awaddr;
@@ -58,17 +69,20 @@ interface peripheral_design_if (
   logic        awvalid;
   logic        awready;
 
+  // Write payload, byte strobes and handshake.
   logic [31:0] wdata;
   logic [ 3:0] wstrb;
   logic        wlast;
   logic        wvalid;
   logic        wready;
 
-  logic [ 3:0] bid;
-  logic [ 1:0] bresp;
-  logic        bvalid;
-  logic        bready;
+  // Write response ID, status and handshake.
+  logic [3:0] bid;
+  logic [1:0] bresp;
+  logic       bvalid;
+  logic       bready;
 
+  // Read address and burst attributes.
   logic [ 3:0] arid;
   logic [31:0] araddr;
   logic [ 7:0] arlen;
@@ -82,6 +96,7 @@ interface peripheral_design_if (
   logic        arvalid;
   logic        arready;
 
+  // Read data, response status and handshake.
   logic [ 3:0] rid;
   logic [31:0] rdata;
   logic [ 1:0] rresp;
@@ -89,13 +104,7 @@ interface peripheral_design_if (
   logic        rvalid;
   logic        rready;
 
-  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
-  localparam [31:0] REG_IER_DLM     = 32'h0000_0004;
-  localparam [31:0] REG_IIR_FCR     = 32'h0000_0008;
-  localparam [31:0] REG_LCR         = 32'h0000_000C;
-  localparam [31:0] REG_LSR         = 32'h0000_0014;
-  localparam [31:0] REG_SCR         = 32'h0000_001C;
-
+  // Initialize the bus and release reset on a falling clock edge.
   task automatic reset_bus;
     aresetn  = 1'b0;
     awid     = 4'd0;
@@ -131,9 +140,16 @@ interface peripheral_design_if (
     repeat (2) @(negedge aclk);
   endtask
 
-  task automatic write_word(input logic [3:0] id, input logic [31:0] address, input logic [31:0] value);
+  // Issue a single write and check the response.
+  task automatic write_word(input logic [3:0] id,  // Burst identifier.
+                            input logic [31:0] address,  // Target address.
+                            input logic [31:0] value  // Write payload.
+                              );
+    // Timeout counter and transfer completion flags.
     int cycles;
-    bit aw_done, w_done, b_done;
+    bit aw_done;
+    bit w_done;
+    bit b_done;
     @(negedge aclk);
     awid    = id;
     awaddr  = address;
@@ -152,24 +168,32 @@ interface peripheral_design_if (
     for (cycles = 0; cycles < 32 && !(aw_done && w_done && b_done); cycles = cycles + 1) begin
       @(posedge aclk);
       if (awvalid && awready) aw_done = 1'b1;
-      if (wvalid  && wready)  w_done  = 1'b1;
-      if (bvalid  && bready) begin
+      if (wvalid && wready) w_done = 1'b1;
+      if (bvalid && bready) begin
         b_done = 1'b1;
         if (bid !== id || bresp !== AXI_RESPONSE_OKAY)
           $fatal(1, "AXI4 UART write resp error at %h: bid=%h bresp=%b", address, bid, bresp);
       end
       @(negedge aclk);
       if (aw_done) awvalid = 1'b0;
-      if (w_done)  begin wvalid = 1'b0; wlast = 1'b0; end
+      if (w_done) begin
+        wvalid = 1'b0;
+        wlast  = 1'b0;
+      end
     end
     bready = 1'b0;
-    if (!(aw_done && w_done && b_done))
-      $fatal(1, "AXI4 UART write timeout at %h", address);
+    if (!(aw_done && w_done && b_done)) $fatal(1, "AXI4 UART write timeout at %h", address);
   endtask
 
-  task automatic read_word(input logic [3:0] id, input logic [31:0] address, output logic [31:0] data_out);
+  // Read one word and check the response.
+  task automatic read_word(input logic [3:0] id,  // Burst identifier.
+                           input logic [31:0] address,  // Target address.
+                           output logic [31:0] data_out  // Sampled readback.
+                             );
+    // Timeout counter and transfer completion flags.
     int cycles;
-    bit ar_done, r_done;
+    bit ar_done;
+    bit r_done;
     @(negedge aclk);
     arid    = id;
     araddr  = address;
@@ -183,7 +207,7 @@ interface peripheral_design_if (
     for (cycles = 0; cycles < 32 && !(ar_done && r_done); cycles = cycles + 1) begin
       @(posedge aclk);
       if (arvalid && arready) ar_done = 1'b1;
-      if (rvalid  && rready) begin
+      if (rvalid && rready) begin
         r_done = 1'b1;
         if (rid !== id || rresp !== AXI_RESPONSE_OKAY || rlast !== 1'b1)
           $fatal(1, "AXI4 UART read resp error at %h: rid=%h rresp=%b rlast=%b", address, rid, rresp, rlast);
@@ -193,18 +217,25 @@ interface peripheral_design_if (
       if (ar_done) arvalid = 1'b0;
     end
     rready = 1'b0;
-    if (!(ar_done && r_done))
-      $fatal(1, "AXI4 UART read timeout at %h", address);
+    if (!(ar_done && r_done)) $fatal(1, "AXI4 UART read timeout at %h", address);
   endtask
 
-  task automatic read_check(input logic [3:0] id, input logic [31:0] address, input logic [31:0] expected);
+  // Compare register readback with the expected value.
+  task automatic read_check(input logic [3:0] id,  // Burst identifier.
+                            input logic [31:0] address,  // Target address.
+                            input logic [31:0] expected  // Expected readback.
+                              );
+    // Readback value used for the comparison.
     logic [31:0] rval;
     read_word(id, address, rval);
-    if (rval !== expected)
-      $fatal(1, "AXI4 UART read at %h returned %h, expected %h", address, rval, expected);
+    if (rval !== expected) $fatal(1, "AXI4 UART read at %h returned %h, expected %h", address, rval, expected);
   endtask
 
-  task automatic loopback_byte(input logic [7:0] tx_byte);
+  // Transmit a byte, poll for receive completion and check the returned data.
+  task automatic loopback_byte(
+  // Byte expected on the receive path.
+                               input logic [7:0] tx_byte);
+    // Status and data samples for bounded receive polling.
     logic [31:0] lsr_val;
     logic [31:0] rx_val;
     int          polls;
@@ -217,11 +248,12 @@ interface peripheral_design_if (
     end
     if (!got_rx) $fatal(1, "AXI4 UART RX timeout waiting for byte %h", tx_byte);
     read_word(4'h7, REG_RBR_THR_DLL, rx_val);
-    if (rx_val[7:0] !== tx_byte)
-      $fatal(1, "AXI4 UART loopback mismatch: got %h expected %h", rx_val[7:0], tx_byte);
+    if (rx_val[7:0] !== tx_byte) $fatal(1, "AXI4 UART loopback mismatch: got %h expected %h", rx_val[7:0], tx_byte);
   endtask
 
+  // Reset the bus and exercise the UART registers and serial loopback.
   task automatic run;
+    // Start each directed sequence from idle bus signals.
     reset_bus();
     write_word(4'h1, REG_LCR, 32'h0000_0083);
     read_check(4'h1, REG_LCR, 32'h0000_0083);

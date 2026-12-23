@@ -38,27 +38,33 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Shared WB interface constants and protocol definitions.
 package peripheral_wb_pkg;
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Wishbone address, data and byte-select widths.
   localparam WB_ADDR_WIDTH = 32;
   localparam WB_DATA_WIDTH = 32;
-  localparam WB_SEL_WIDTH  = WB_DATA_WIDTH / 8;
+  localparam WB_SEL_WIDTH = WB_DATA_WIDTH / 8;
 
+  // Select classic or burst cycles.
   localparam CLASSIC_CYCLE = 1'b0;
   localparam BURST_CYCLE = 1'b1;
 
+  // Bus transfer direction.
   localparam READ = 1'b0;
   localparam WRITE = 1'b1;
 
+  // Wishbone cycle type identifiers.
   localparam [2:0] CTI_CLASSIC = 3'b000;
   localparam [2:0] CTI_CONST_BURST = 3'b001;
   localparam [2:0] CTI_INC_BURST = 3'b010;
   localparam [2:0] CTI_END_OF_BURST = 3'b111;
 
+  // Burst wrap boundary encodings.
   localparam [1:0] BTE_LINEAR = 2'd0;
   localparam [1:0] BTE_WRAP_4 = 2'd1;
   localparam [1:0] BTE_WRAP_8 = 2'd2;
@@ -68,14 +74,18 @@ package peripheral_wb_pkg;
   // Functions
   //////////////////////////////////////////////////////////////////////////////
 
+  // Classify a cycle from its Wishbone type identifier.
   function get_cycle_type;
+    // Cycle type identifier supplied by the bus master.
     input [2:0] cti;
     begin
       get_cycle_type = (cti === CTI_CLASSIC) ? CLASSIC_CYCLE : BURST_CYCLE;
     end
   endfunction
 
+  // Identify a classic transfer or the end of a burst.
   function wb_is_last;
+    // Cycle type identifier supplied by the bus master.
     input [2:0] cti;
     begin
       case (cti)
@@ -88,16 +98,21 @@ package peripheral_wb_pkg;
     end
   endfunction
 
+  // Compute the next address for linear and wrapping bursts.
   function [31:0] wb_next_adr;
+    // Starting address and burst attributes.
     input [31:0] adr_i;
     input [2:0] cti_i;
     input [1:0] bte_i;
 
+    // Data width used for the byte address increment.
     input integer dw;
 
-    reg     [31:0] adr;
+    // Working address before applying burst wrapping.
+    reg [31:0] adr;
 
-    integer        shift;
+    // Address shift derived from the bus width.
+    integer shift;
 
     begin
       if (dw == 64) begin

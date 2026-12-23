@@ -42,32 +42,38 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_wb_pkg.all;
 
-use work.peripheral_wb_pkg.all;
+-- Transmit queue for pending UART bytes.
 
 entity peripheral_uart_tfifo_wb is
   generic (
+    -- Payload width and FIFO storage dimensions.
     FIFO_WIDTH     : integer := 8;
     FIFO_DEPTH     : integer := 16;
     FIFO_POINTER_W : integer := 4;
     FIFO_COUNTER_W : integer := 5
-    );
+  );
   port (
-    clk          : in std_logic;
-    wb_rst_i     : in std_logic;
-    push         : in std_logic;
-    pop          : in std_logic;
-    data_in      : in std_logic_vector(FIFO_WIDTH-1 downto 0);
-    fifo_reset   : in std_logic;
-    reset_status : in std_logic;
+    -- Wishbone clock, reset and bus signals.
+    clk          : in    std_logic;
+    wb_rst_i     : in    std_logic;
+    push         : in    std_logic;
+    pop          : in    std_logic;
+    data_in      : in    std_logic_vector(FIFO_WIDTH - 1 downto 0);
+    fifo_reset   : in    std_logic;
+    reset_status : in    std_logic;
 
-    data_out : out std_logic_vector(FIFO_WIDTH-1 downto 0);
-    overrun  : out std_logic;
-    count    : out std_logic_vector(FIFO_COUNTER_W-1 downto 0)
-    );
-end peripheral_uart_tfifo_wb;
+    -- Read data and output handshake.
+    data_out : out   std_logic_vector(FIFO_WIDTH - 1 downto 0);
+    overrun  : out   std_logic;
+    count    : out   std_logic_vector(FIFO_COUNTER_W - 1 downto 0)
+  );
+end entity peripheral_uart_tfifo_wb;
+
+-- Manage circular pointers, occupancy and overflow status.
 
 architecture rtl of peripheral_uart_tfifo_wb is
 
@@ -77,43 +83,48 @@ architecture rtl of peripheral_uart_tfifo_wb is
 
   component peripheral_raminfr_wb
     generic (
+      -- Memory addressing and storage capacity.
       ADDR_WIDTH : integer := 4;
       DATA_WIDTH : integer := 8;
       DEPTH      : integer := 16
-      );
+    );
     port (
-      clk  : in  std_logic;
-      we   : in  std_logic;
-      a    : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      dpra : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      di   : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      dpo  : out std_logic_vector(DATA_WIDTH-1 downto 0)
-      );
-  end component;
+      -- Wishbone clock, reset and bus signals.
+      clk  : in    std_logic;
+      we   : in    std_logic;
+      a    : in    std_logic_vector(ADDR_WIDTH - 1 downto 0);
+      dpra : in    std_logic_vector(ADDR_WIDTH - 1 downto 0);
+      di   : in    std_logic_vector(DATA_WIDTH - 1 downto 0);
+      dpo  : out   std_logic_vector(DATA_WIDTH - 1 downto 0)
+    );
+  end component peripheral_raminfr_wb;
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
 
   -- FIFO pointers
-  signal top    : std_logic_vector(FIFO_POINTER_W-1 downto 0);
-  signal bottom : std_logic_vector(FIFO_POINTER_W-1 downto 0);
+  signal top    : std_logic_vector(FIFO_POINTER_W - 1 downto 0);
+  signal bottom : std_logic_vector(FIFO_POINTER_W - 1 downto 0);
 
-  signal count_o    : std_logic_vector(FIFO_COUNTER_W-1 downto 0);
-  signal top_plus_1 : std_logic_vector(FIFO_POINTER_W-1 downto 0);
+  -- FIFO occupancy and pointer state.
+  signal count_o    : std_logic_vector(FIFO_COUNTER_W - 1 downto 0);
+  signal top_plus_1 : std_logic_vector(FIFO_POINTER_W - 1 downto 0);
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  top_plus_1 <= std_logic_vector(unsigned(top)+to_unsigned(1, FIFO_POINTER_W));
+  top_plus_1 <= std_logic_vector(unsigned(top) + to_unsigned(1, FIFO_POINTER_W));
 
-  tfifo : peripheral_raminfr_wb
+  -- Buffer outgoing data until the serializer accepts it.
+  u_tfifo : peripheral_raminfr_wb
     generic map (
       ADDR_WIDTH => FIFO_POINTER_W,
       DATA_WIDTH => FIFO_WIDTH,
       DEPTH      => FIFO_DEPTH
-      )
+    )
     port map (
       clk  => clk,
       we   => push,
@@ -121,11 +132,14 @@ begin
       dpra => bottom,
       di   => data_in,
       dpo  => data_out
-      );
+    );
 
-  processing_0 : process (clk, wb_rst_i)  -- synchronous FIFO
+  p_fifo_pointers : process (clk, wb_rst_i)  -- synchronous FIFO
+
     variable state : std_logic_vector(1 downto 0);
+
   begin
+
     if (wb_rst_i = '1') then
       top     <= (others => '0');
       bottom  <= (others => '0');
@@ -137,30 +151,43 @@ begin
         count_o <= (others => '0');
       else
         state := push & pop;
+
         case (state) is
+
           when "10" =>
+
             -- overrun condition
             if (unsigned(count_o) < to_unsigned(FIFO_DEPTH, FIFO_COUNTER_W)) then
               top     <= top_plus_1;
-              count_o <= std_logic_vector(unsigned(count_o)+to_unsigned(1, FIFO_COUNTER_W));
+              count_o <= std_logic_vector(unsigned(count_o) + to_unsigned(1, FIFO_COUNTER_W));
             end if;
+
           when "01" =>
+
             if (unsigned(count_o) > to_unsigned(0, FIFO_COUNTER_W)) then
-              bottom  <= std_logic_vector(unsigned(bottom)+to_unsigned(1, FIFO_POINTER_W));
-              count_o <= std_logic_vector(unsigned(count_o)-to_unsigned(1, FIFO_COUNTER_W));
+              bottom  <= std_logic_vector(unsigned(bottom) + to_unsigned(1, FIFO_POINTER_W));
+              count_o <= std_logic_vector(unsigned(count_o) - to_unsigned(1, FIFO_COUNTER_W));
             end if;
+
           when "11" =>
-            bottom <= std_logic_vector(unsigned(bottom)+to_unsigned(1, FIFO_POINTER_W));
+
+            bottom <= std_logic_vector(unsigned(bottom) + to_unsigned(1, FIFO_POINTER_W));
             top    <= top_plus_1;
+
           when others =>
+
             null;
+
         end case;
+
       end if;
     end if;
-  end process;
 
-  processing_1 : process (clk, wb_rst_i)  -- synchronous FIFO
+  end process p_fifo_pointers;
+
+  p_overrun : process (clk, wb_rst_i)  -- synchronous FIFO
   begin
+
     if (wb_rst_i = '1') then
       overrun <= '0';
     elsif (rising_edge(clk)) then
@@ -170,7 +197,9 @@ begin
         overrun <= '1';
       end if;
     end if;
-  end process;
+
+  end process p_overrun;
 
   count <= count_o;
-end rtl;
+
+end architecture rtl;

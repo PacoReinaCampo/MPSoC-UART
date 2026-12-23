@@ -38,18 +38,15 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Apply reset and launch the APB4 UART test.
 module peripheral_test (
+  // Shared interface for reset and stimulus.
   peripheral_design_if vif
 );
+  // Environment that owns the agent and scoreboard.
   peripheral_environment environment;
 
-  initial begin
-    environment = new(vif);
-    apply_reset();
-    environment.agent.generator.count = 8;
-    environment.run();
-  end
-
+  // Drive idle request signals and release reset on a falling clock edge.
   task apply_reset();
     vif.presetn = 1'b0;
     vif.paddr   = '0;
@@ -63,4 +60,13 @@ module peripheral_test (
     vif.presetn = 1'b1;
     @(negedge vif.pclk);
   endtask
+
+  // Reset the bus and start the class environment.
+  initial begin : p_run_test
+    environment = new(vif);
+    apply_reset();
+    environment.agent.generator.count = 8;
+    environment.run();
+  end
+
 endmodule

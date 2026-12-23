@@ -38,18 +38,15 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Apply reset and launch the AXI4 UART test.
 module peripheral_test (
+  // Shared interface for reset and stimulus.
   peripheral_design_if vif
 );
+  // Environment that owns the agent and scoreboard.
   peripheral_environment environment;
 
-  initial begin
-    environment = new(vif);
-    apply_reset();
-    environment.agent.generator.count = 8;
-    environment.run();
-  end
-
+  // Drive idle request signals and release reset on a falling clock edge.
   task apply_reset();
     vif.aresetn  = 1'b0;
     vif.awid     = 4'd0;
@@ -81,7 +78,16 @@ module peripheral_test (
     vif.arvalid  = 1'b0;
     vif.rready   = 1'b0;
     repeat (3) @(negedge vif.aclk);
-    vif.aresetn  = 1'b1;
+    vif.aresetn = 1'b1;
     @(negedge vif.aclk);
   endtask
+
+  // Reset the bus and start the class environment.
+  initial begin : p_run_test
+    environment = new(vif);
+    apply_reset();
+    environment.agent.generator.count = 8;
+    environment.run();
+  end
+
 endmodule

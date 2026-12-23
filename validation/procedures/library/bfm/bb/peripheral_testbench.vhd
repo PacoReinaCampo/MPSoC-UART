@@ -39,45 +39,72 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.env.all;
-use work.peripheral_bb_pkg.all;
-use work.peripheral_types_design_pkg.all;
-use work.peripheral_types_model_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
+  use work.peripheral_bb_pkg.all;
+  use work.peripheral_types_design_pkg.all;
+  use work.peripheral_types_model_pkg.all;
+
+-- Self-checking BackBone bus testbench.
 
 entity peripheral_types_testbench is
 end entity peripheral_types_testbench;
 
+-- Drive timed bus requests and check the target against the reference model.
+
 architecture test of peripheral_types_testbench is
-  signal mclk     : std_logic := '0';
-  signal puc_rst  : std_logic := '1';
+
+  -- BackBone clock, reset and bus signals.
+  signal mclk     : std_logic                                    := '0';
+  signal puc_rst  : std_logic                                    := '1';
   signal per_addr : std_logic_vector(BB_ADDR_WIDTH - 1 downto 0) := (others => '0');
   signal per_din  : std_logic_vector(BB_DATA_WIDTH - 1 downto 0) := (others => '0');
-  signal per_en   : std_logic := '0';
+  signal per_en   : std_logic                                    := '0';
   signal per_we   : std_logic_vector(BB_WE_WIDTH - 1 downto 0)   := "00";
 
-  signal per_dout_dut, per_dout_ref : std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+  -- Compare the target response with the reference model.
+  signal per_dout_dut : std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+  signal per_dout_ref : std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+
 begin
+
   mclk <= not mclk after 5 ns;
 
-  dut : entity work.peripheral_types_design
+  -- Apply bus stimulus to the design under test.
+  u_dut : entity work.peripheral_types_design
     generic map (BASE_ADDR => BB_BASE_ADDR)
     port map (
-      mclk => mclk, puc_rst => puc_rst, per_addr => per_addr,
-      per_din => per_din, per_en => per_en, per_we => per_we, per_dout => per_dout_dut
+      mclk     => mclk,
+      puc_rst  => puc_rst,
+      per_addr => per_addr,
+      per_din  => per_din,
+      per_en   => per_en,
+      per_we   => per_we,
+      per_dout => per_dout_dut
     );
 
-  model : entity work.peripheral_types_model
+  -- Run the reference target on the same request signals.
+  u_model : entity work.peripheral_types_model
     generic map (BASE_ADDR => BB_BASE_ADDR)
     port map (
-      mclk => mclk, puc_rst => puc_rst, per_addr => per_addr,
-      per_din => per_din, per_en => per_en, per_we => per_we, per_dout => per_dout_ref
+      mclk     => mclk,
+      puc_rst  => puc_rst,
+      per_addr => per_addr,
+      per_din  => per_din,
+      per_en   => per_en,
+      per_we   => per_we,
+      per_dout => per_dout_ref
     );
 
-  stimulus : process
+  -- Reset both targets and compare the results of bus transactions.
+  p_stimulus : process
+
+    -- Apply reset and initialize the request signals.
+
     procedure reset_bus is
     begin
+
       puc_rst  <= '1';
       per_addr <= (others => '0');
       per_din  <= (others => '0');
@@ -87,44 +114,57 @@ begin
       wait until falling_edge(mclk);
       puc_rst  <= '0';
       wait until falling_edge(mclk);
-    end procedure;
 
-    procedure bb_write(
-      constant addr : in std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
-      constant val  : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-      constant we   : in std_logic_vector(BB_WE_WIDTH - 1 downto 0)
+    end procedure reset_bus;
+
+    -- Issue a BackBone write and wait for completion.
+
+    procedure bb_write (
+      -- Transaction fields passed by the caller.
+      constant ADDR : in std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
+      constant VAL  : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+      constant WE   : in std_logic_vector(BB_WE_WIDTH - 1 downto 0)
     ) is
     begin
+
       wait until falling_edge(mclk);
-      per_addr <= addr;
-      per_din  <= val;
+      per_addr <= ADDR;
+      per_din  <= VAL;
       per_en   <= '1';
-      per_we   <= we;
+      per_we   <= WE;
       wait for 1 ns;
       check_bb_word("write_or_bus", per_dout_dut, per_dout_ref, x"0000");
       wait until rising_edge(mclk);
       wait until falling_edge(mclk);
-      per_en <= '0';
-      per_we <= "00";
-    end procedure;
+      per_en   <= '0';
+      per_we   <= "00";
 
-    procedure bb_read(
-      constant addr    : in std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
-      constant exp_val : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
+    end procedure bb_write;
+
+    -- Issue a BackBone read and wait for completion.
+
+    procedure bb_read (
+      -- Transaction fields passed by the caller.
+      constant ADDR    : in std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
+      constant EXP_VAL : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
     ) is
     begin
+
       wait until falling_edge(mclk);
-      per_addr <= addr;
+      per_addr <= ADDR;
       per_din  <= (others => '0');
       per_en   <= '1';
       per_we   <= "00";
       wait for 1 ns;
-      check_bb_word("read", per_dout_dut, per_dout_ref, exp_val);
+      check_bb_word("read", per_dout_dut, per_dout_ref, EXP_VAL);
       wait until rising_edge(mclk);
       wait until falling_edge(mclk);
-      per_en <= '0';
-    end procedure;
+      per_en   <= '0';
+
+    end procedure bb_read;
+
   begin
+
     reset_bus;
     bb_read (std_logic_vector(unsigned(BB_BASE_WORD) + 0), x"0000");
     bb_write(std_logic_vector(unsigned(BB_BASE_WORD) + 0), x"1234", "11");
@@ -145,5 +185,7 @@ begin
     report "Peripheral procedures BB template PASS" severity note;
     finish;
     wait;
-  end process;
+
+  end process p_stimulus;
+
 end architecture test;

@@ -41,9 +41,20 @@
 
 import peripheral_tl_pkg::*;
 
+// Drive TileLink transactions and check responses from the UART.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic clk
 );
+  // UART register offsets, including aliases controlled by DLAB.
+  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
+  localparam [31:0] REG_IER_DLM = 32'h0000_0004;
+  localparam [31:0] REG_IIR_FCR = 32'h0000_0008;
+  localparam [31:0] REG_LCR = 32'h0000_000C;
+  localparam [31:0] REG_LSR = 32'h0000_0014;
+  localparam [31:0] REG_SCR = 32'h0000_001C;
+
+  // Reset and channel A request fields.
   logic                       rst_n;
   logic                       a_valid;
   logic                       a_ready;
@@ -66,13 +77,7 @@ interface peripheral_design_if (
   logic [  TL_DATA_WIDTH-1:0] d_data;
   logic                       d_corrupt;
 
-  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
-  localparam [31:0] REG_IER_DLM     = 32'h0000_0004;
-  localparam [31:0] REG_IIR_FCR     = 32'h0000_0008;
-  localparam [31:0] REG_LCR         = 32'h0000_000C;
-  localparam [31:0] REG_LSR         = 32'h0000_0014;
-  localparam [31:0] REG_SCR         = 32'h0000_001C;
-
+  // Initialize the bus and release reset on a falling clock edge.
   task automatic reset_bus;
     rst_n     = 1'b0;
     a_valid   = 1'b0;
@@ -90,9 +95,15 @@ interface peripheral_design_if (
     repeat (2) @(negedge clk);
   endtask
 
-  task automatic tl_write(input logic [TL_SOURCE_WIDTH-1:0] src, input logic [31:0] addr, input logic [31:0] wdata);
+  // Wait for the full-word put acknowledgement with the matching source ID.
+  task automatic tl_write(input logic [TL_SOURCE_WIDTH-1:0] src,  // Source ID.
+                          input logic [31:0] addr,  // Target address.
+                          input logic [31:0] wdata  // Write payload.
+                            );
+    // Timeout counter and transfer completion flags.
     int cycles;
-    bit a_done, d_done;
+    bit a_done;
+    bit d_done;
     @(negedge clk);
     a_valid   = 1'b1;
     a_opcode  = TL_A_PUT_FULL_DATA;
@@ -121,9 +132,15 @@ interface peripheral_design_if (
     if (!(a_done && d_done)) $fatal(1, "TL UART write timeout at %h", addr);
   endtask
 
-  task automatic tl_read(input logic [TL_SOURCE_WIDTH-1:0] src, input logic [31:0] addr, output logic [31:0] rdata_out);
+  // Fetch a word and check the response opcode and source ID.
+  task automatic tl_read(input logic [TL_SOURCE_WIDTH-1:0] src,  // Source ID.
+                         input logic [31:0] addr,  // Target address.
+                         output logic [31:0] rdata_out  // Returned word.
+                           );
+    // Timeout counter and transfer completion flags.
     int cycles;
-    bit a_done, d_done;
+    bit a_done;
+    bit d_done;
     @(negedge clk);
     a_valid   = 1'b1;
     a_opcode  = TL_A_GET;
@@ -153,14 +170,22 @@ interface peripheral_design_if (
     if (!(a_done && d_done)) $fatal(1, "TL UART read timeout at %h", addr);
   endtask
 
-  task automatic tl_read_check(input logic [TL_SOURCE_WIDTH-1:0] src, input logic [31:0] addr, input logic [31:0] expected);
+  // Compare the returned TileLink data with the expected value.
+  task automatic tl_read_check(input logic [TL_SOURCE_WIDTH-1:0] src,  // Source ID.
+                               input logic [31:0] addr,  // Target address.
+                               input logic [31:0] expected  // Expected readback.
+                                 );
+    // Readback value used for the comparison.
     logic [31:0] rval;
     tl_read(src, addr, rval);
-    if (rval !== expected)
-      $fatal(1, "TL UART read at %h returned %h, expected %h", addr, rval, expected);
+    if (rval !== expected) $fatal(1, "TL UART read at %h returned %h, expected %h", addr, rval, expected);
   endtask
 
-  task automatic loopback_byte(input logic [7:0] tx_byte);
+  // Transmit a byte, poll for receive completion and check the returned data.
+  task automatic loopback_byte(
+  // Byte expected on the receive path.
+                               input logic [7:0] tx_byte);
+    // Status and data samples for bounded receive polling.
     logic [31:0] lsr_val;
     logic [31:0] rx_val;
     int          polls;
@@ -173,23 +198,24 @@ interface peripheral_design_if (
     end
     if (!got_rx) $fatal(1, "TL UART RX timeout waiting for byte %h", tx_byte);
     tl_read(4'd10, REG_RBR_THR_DLL, rx_val);
-    if (rx_val[7:0] !== tx_byte)
-      $fatal(1, "TL UART loopback mismatch: got %h expected %h", rx_val[7:0], tx_byte);
+    if (rx_val[7:0] !== tx_byte) $fatal(1, "TL UART loopback mismatch: got %h expected %h", rx_val[7:0], tx_byte);
   endtask
 
+  // Reset the bus and exercise the UART registers and serial loopback.
   task automatic run;
+    // Start each directed sequence from idle bus signals.
     reset_bus();
-    tl_write     (4'd1, REG_LCR, 32'h0000_0083);
+    tl_write(4'd1, REG_LCR, 32'h0000_0083);
     tl_read_check(4'd2, REG_LCR, 32'h0000_0083);
-    tl_write     (4'd3, REG_RBR_THR_DLL, 32'h0000_0002);
+    tl_write(4'd3, REG_RBR_THR_DLL, 32'h0000_0002);
     tl_read_check(4'd4, REG_RBR_THR_DLL, 32'h0000_0002);
-    tl_write     (4'd5, REG_IER_DLM, 32'h0000_0000);
+    tl_write(4'd5, REG_IER_DLM, 32'h0000_0000);
     tl_read_check(4'd6, REG_IER_DLM, 32'h0000_0000);
-    tl_write     (4'd7, REG_LCR, 32'h0000_0003);
+    tl_write(4'd7, REG_LCR, 32'h0000_0003);
     tl_read_check(4'd8, REG_LCR, 32'h0000_0003);
-    tl_write     (4'd9, REG_SCR, 32'h0000_005A);
+    tl_write(4'd9, REG_SCR, 32'h0000_005A);
     tl_read_check(4'd10, REG_SCR, 32'h0000_005A);
-    tl_write     (4'd11, REG_IIR_FCR, 32'h0000_0007);
+    tl_write(4'd11, REG_IIR_FCR, 32'h0000_0007);
     loopback_byte(8'hA5);
     loopback_byte(8'h5A);
   endtask

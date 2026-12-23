@@ -40,7 +40,9 @@
 //   Tadej Markovic <tadejm@flextronics.si>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Pass asynchronous inputs through two clocked synchronizer stages.
 module peripheral_uart_sync_flops_wb #(
+  // Synchronizer width and reset value.
   parameter WIDTH      = 1,
   parameter INIT_VALUE = 1'b0
 ) (
@@ -64,7 +66,7 @@ module peripheral_uart_sync_flops_wb #(
   //////////////////////////////////////////////////////////////////////////////
 
   // first stage
-  always @(posedge clk_i or posedge rst_i) begin
+  always @(posedge clk_i or posedge rst_i) begin : p_capture_async
     if (rst_i) begin
       flop_0 <= {WIDTH{INIT_VALUE}};
     end else begin
@@ -73,7 +75,7 @@ module peripheral_uart_sync_flops_wb #(
   end
 
   // second stage
-  always @(posedge clk_i or posedge rst_i) begin
+  always @(posedge clk_i or posedge rst_i) begin : p_synchronize_output
     if (rst_i) begin
       sync_dat_o <= {WIDTH{INIT_VALUE}};
     end else if (stage1_rst_i) begin

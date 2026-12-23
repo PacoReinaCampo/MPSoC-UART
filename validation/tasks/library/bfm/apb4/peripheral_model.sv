@@ -40,9 +40,12 @@
 
 import peripheral_apb4_pkg::*;
 
+// Drive APB4 transactions and check responses from the memory model.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic pclk
 );
+  // Reset, setup and access controls, write strobes and slave response.
   logic                  presetn;
   logic [PADDR_SIZE-1:0] paddr;
   logic [           2:0] pprot;
@@ -55,6 +58,7 @@ interface peripheral_design_if (
   logic [PDATA_SIZE-1:0] prdata;
   logic                  pslverr;
 
+  // Initialize the bus and release reset on a falling clock edge.
   task automatic reset_bus;
     presetn = 1'b0;
     paddr   = '0;
@@ -69,13 +73,14 @@ interface peripheral_design_if (
     @(negedge pclk);
   endtask
 
-  task automatic access_word(
-    input logic [PADDR_SIZE-1:0] address,
-    input logic [PDATA_SIZE-1:0] value,
-    input logic [PSTRB_SIZE-1:0] strobe,
-    input bit                    write_word,
-    input bit                    expect_err
-  );
+  // Drive the setup and access phases and check the APB response.
+  task automatic access_word(input logic [PADDR_SIZE-1:0] address,  // Target address.
+                             input logic [PDATA_SIZE-1:0] value,  // Write data or expected readback.
+                             input logic [PSTRB_SIZE-1:0] strobe,  // Active byte lanes.
+                             input bit write_word,  // Transfer direction.
+                             input bit expect_err  // Expected error flag.
+                               );
+    // Timeout counter and transfer completion flags.
     int cycles;
     bit responded;
 
@@ -103,8 +108,7 @@ interface peripheral_design_if (
           $fatal(1, "APB4 read at %h returned %h, expected %h", address, prdata, value);
       end
     end
-    if (!responded)
-      $fatal(1, "APB4 access at %h timed out", address);
+    if (!responded) $fatal(1, "APB4 access at %h timed out", address);
 
     @(negedge pclk);
     psel    = 1'b0;
@@ -112,7 +116,9 @@ interface peripheral_design_if (
     @(posedge pclk);
   endtask
 
+  // Reset the bus and check data and address decoding with directed accesses.
   task automatic run;
+    // Start each directed sequence from idle bus signals.
     reset_bus();
     access_word(32'h0000_0004, 32'h1234_5678, 4'b1111, 1'b1, 1'b0);
     access_word(32'h0000_0008, 32'h96a5_5a69, 4'b1111, 1'b1, 1'b0);

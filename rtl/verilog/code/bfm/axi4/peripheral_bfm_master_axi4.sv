@@ -38,15 +38,17 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the AXI4 master port contract without driving transactions.
 module peripheral_bfm_master_axi4 #(
+  // AXI identifier, address and data widths in bits.
   parameter AXI_ID_WIDTH   = 4,
   parameter AXI_ADDR_WIDTH = 32,
   parameter AXI_DATA_WIDTH = 32,
   parameter AXI_STRB_WIDTH = AXI_DATA_WIDTH / 8
 ) (
   // Global Signals
-  input  logic                      aclk,
-  input  logic                      aresetn,
+  input logic aclk,
+  input logic aresetn,
 
   // Write Address Channel
   output logic [AXI_ID_WIDTH  -1:0] awid,

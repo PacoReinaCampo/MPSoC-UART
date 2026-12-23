@@ -41,11 +41,14 @@
 
 import peripheral_tl_pkg::*;
 
+// Wrap the TileLink UART with serial TX connected to RX for loopback tests.
 module peripheral_design #(
+  // Memory depth retained for bus model compatibility.
   parameter MEM_DEPTH = 64
 ) (
-  input  logic                       clk,
-  input  logic                       rst_n,
+  // TileLink bus with active-low reset.
+  input logic clk,
+  input logic rst_n,
 
   // Channel A (Master -> Slave)
   input  logic                       a_valid,
@@ -72,9 +75,11 @@ module peripheral_design #(
   output logic                       d_corrupt
 );
 
+  // Serial feedback path and interrupt status.
   logic uart_tx_rx_loopback;
   logic uart_event_o;
 
+  // Feed the transmitted serial stream back to the receiver.
   peripheral_uart_tl #(
     .TL_AW   (TL_ADDR_WIDTH),
     .TL_DW   (TL_DATA_WIDTH),
@@ -82,7 +87,7 @@ module peripheral_design #(
     .TL_SINKW(1),
     .TL_DBW  (TL_MASK_WIDTH),
     .TL_SZW  (TL_SIZE_WIDTH)
-  ) dut_uart (
+  ) u_uart (
     .clk_i      (clk),
     .rstn_i     (rst_n),
     .a_opcode_i (a_opcode),

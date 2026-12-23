@@ -38,10 +38,14 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Arbitrate APB4 sequence items for the UVM driver.
 class peripheral_uvm_sequencer extends uvm_sequencer #(peripheral_uvm_sequence_item);
   `uvm_component_utils(peripheral_uvm_sequencer)
 
-  function new(string name = "sequencer", uvm_component parent = null);
+  // Pass the instance name and parent to the UVM component hierarchy.
+  function new(input string name = "sequencer",  // Factory instance name.
+               input uvm_component parent = null  // Parent component.
+                 );
     super.new(name, parent);
   endfunction
 endclass

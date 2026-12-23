@@ -38,22 +38,30 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence TileLink writes and readbacks through the UVM sequencer.
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
   `uvm_object_utils(peripheral_uvm_sequence)
+  // Write and read pair count for stimulus generation.
   int count = 8;
 
-  function new(string name = "peripheral_uvm_sequence");
+  // Initialize the UVM object with its factory name.
+  function new(
+  // Object name used by the factory.
+               input string name = "peripheral_uvm_sequence");
     super.new(name);
   endfunction
 
+  // Issue randomized write and read pairs followed by an unselected address.
   task body();
-    peripheral_uvm_sequence_item wr_item, rd_item;
-    for (int i = 0; i < count; i++) begin
+    // Use distinct items for the write and its readback.
+    peripheral_uvm_sequence_item wr_item;
+    peripheral_uvm_sequence_item rd_item;
+    for (int pair_index = 0; pair_index < count; pair_index++) begin
       wr_item = peripheral_uvm_sequence_item::type_id::create("wr_item");
       start_item(wr_item);
       if (!wr_item.randomize()) `uvm_fatal(get_type_name(), "Randomization failed")
       wr_item.is_write = 1'b1;
-      wr_item.strb     = (i == 0) ? 4'b1111 : ((i == 1) ? 4'b0101 : 4'b1111);
+      wr_item.strb     = (pair_index == 0) ? 4'b1111 : ((pair_index == 1) ? 4'b0101 : 4'b1111);
       finish_item(wr_item);
 
       rd_item = peripheral_uvm_sequence_item::type_id::create("rd_item");

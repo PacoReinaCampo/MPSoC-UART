@@ -40,74 +40,80 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
+  use ieee.std_logic_1164.all;
+
+-- Expose the TileLink UART through the packaged IP port map.
 
 entity peripheral_uart_tl_vhdl is
   port (
     -- Common and peripheral signals
-    clk_i                     : in  std_logic;
-    rstn_i                    : in  std_logic;
-    rx_i                      : in  std_logic;
-    tx_o                      : out std_logic;
-    event_o                   : out std_logic;
+    clk_i   : in    std_logic;
+    rstn_i  : in    std_logic;
+    rx_i    : in    std_logic;
+    tx_o    : out   std_logic;
+    event_o : out   std_logic;
 
     -- TileLink slave interface
-    s_tl_a_opcode             : in  std_logic_vector(2 downto 0);
-    s_tl_a_param              : in  std_logic_vector(2 downto 0);
-    s_tl_a_size               : in  std_logic_vector(1 downto 0);
-    s_tl_a_source             : in  std_logic_vector(3 downto 0);
-    s_tl_a_address            : in  std_logic_vector(31 downto 0);
-    s_tl_a_mask               : in  std_logic_vector(3 downto 0);
-    s_tl_a_data               : in  std_logic_vector(31 downto 0);
-    s_tl_a_corrupt            : in  std_logic;
-    s_tl_a_valid              : in  std_logic;
-    s_tl_a_ready              : out std_logic;
-    s_tl_d_opcode             : out std_logic_vector(2 downto 0);
-    s_tl_d_param              : out std_logic_vector(1 downto 0);
-    s_tl_d_size               : out std_logic_vector(1 downto 0);
-    s_tl_d_source             : out std_logic_vector(3 downto 0);
-    s_tl_d_sink               : out std_logic_vector(0 downto 0);
-    s_tl_d_denied             : out std_logic;
-    s_tl_d_data               : out std_logic_vector(31 downto 0);
-    s_tl_d_corrupt            : out std_logic;
-    s_tl_d_valid              : out std_logic;
-    s_tl_d_ready              : in  std_logic
+    s_tl_a_opcode  : in    std_logic_vector(2 downto 0);
+    s_tl_a_param   : in    std_logic_vector(2 downto 0);
+    s_tl_a_size    : in    std_logic_vector(1 downto 0);
+    s_tl_a_source  : in    std_logic_vector(3 downto 0);
+    s_tl_a_address : in    std_logic_vector(31 downto 0);
+    s_tl_a_mask    : in    std_logic_vector(3 downto 0);
+    s_tl_a_data    : in    std_logic_vector(31 downto 0);
+    s_tl_a_corrupt : in    std_logic;
+    s_tl_a_valid   : in    std_logic;
+    s_tl_a_ready   : out   std_logic;
+    s_tl_d_opcode  : out   std_logic_vector(2 downto 0);
+    s_tl_d_param   : out   std_logic_vector(1 downto 0);
+    s_tl_d_size    : out   std_logic_vector(1 downto 0);
+    s_tl_d_source  : out   std_logic_vector(3 downto 0);
+    s_tl_d_sink    : out   std_logic_vector(0 downto 0);
+    s_tl_d_denied  : out   std_logic;
+    s_tl_d_data    : out   std_logic_vector(31 downto 0);
+    s_tl_d_corrupt : out   std_logic;
+    s_tl_d_valid   : out   std_logic;
+    s_tl_d_ready   : in    std_logic
   );
 end entity peripheral_uart_tl_vhdl;
 
+-- Map physical pins to the native core interface.
+
 architecture rtl of peripheral_uart_tl_vhdl is
+
 begin
 
+  -- Bind the packaged interface to the UART core.
   u_peripheral : entity work.peripheral_uart_tl
     generic map (
       TL_SRCW => 4
     )
     port map (
-      clk_i                     => clk_i,
-      rstn_i                    => rstn_i,
-      a_opcode_i                => s_tl_a_opcode,
-      a_param_i                 => s_tl_a_param,
-      a_size_i                  => s_tl_a_size,
-      a_source_i                => s_tl_a_source,
-      a_address_i               => s_tl_a_address,
-      a_mask_i                  => s_tl_a_mask,
-      a_data_i                  => s_tl_a_data,
-      a_corrupt_i               => s_tl_a_corrupt,
-      a_valid_i                 => s_tl_a_valid,
-      a_ready_o                 => s_tl_a_ready,
-      d_opcode_o                => s_tl_d_opcode,
-      d_param_o                 => s_tl_d_param,
-      d_size_o                  => s_tl_d_size,
-      d_source_o                => s_tl_d_source,
-      d_sink_o                  => s_tl_d_sink,
-      d_denied_o                => s_tl_d_denied,
-      d_data_o                  => s_tl_d_data,
-      d_corrupt_o               => s_tl_d_corrupt,
-      d_valid_o                 => s_tl_d_valid,
-      d_ready_i                 => s_tl_d_ready,
-      rx_i                      => rx_i,
-      tx_o                      => tx_o,
-      event_o                   => event_o
+      clk_i       => clk_i,
+      rstn_i      => rstn_i,
+      a_opcode_i  => s_tl_a_opcode,
+      a_param_i   => s_tl_a_param,
+      a_size_i    => s_tl_a_size,
+      a_source_i  => s_tl_a_source,
+      a_address_i => s_tl_a_address,
+      a_mask_i    => s_tl_a_mask,
+      a_data_i    => s_tl_a_data,
+      a_corrupt_i => s_tl_a_corrupt,
+      a_valid_i   => s_tl_a_valid,
+      a_ready_o   => s_tl_a_ready,
+      d_opcode_o  => s_tl_d_opcode,
+      d_param_o   => s_tl_d_param,
+      d_size_o    => s_tl_d_size,
+      d_source_o  => s_tl_d_source,
+      d_sink_o    => s_tl_d_sink,
+      d_denied_o  => s_tl_d_denied,
+      d_data_o    => s_tl_d_data,
+      d_corrupt_o => s_tl_d_corrupt,
+      d_valid_o   => s_tl_d_valid,
+      d_ready_i   => s_tl_d_ready,
+      rx_i        => rx_i,
+      tx_o        => tx_o,
+      event_o     => event_o
     );
 
 end architecture rtl;

@@ -41,16 +41,18 @@
 
 import peripheral_axi4_pkg::*;
 
+// Wrap the AXI4 UART with serial TX connected to RX for loopback tests.
 module peripheral_design #(
+  // Transaction ID, address, data and byte-enable widths. The UART wrapper ignores MEM_DEPTH.
   parameter ID_WIDTH   = 4,
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
   parameter STRB_WIDTH = DATA_WIDTH / 8,
   parameter MEM_DEPTH  = 64
 ) (
-  // Global Signals
-  input  logic                  aclk,
-  input  logic                  aresetn,
+  // Rising-edge bus clock and active-low reset.
+  input logic aclk,
+  input logic aresetn,
 
   // Write Address Channel (AXI4)
   input  logic [  ID_WIDTH-1:0] awid,
@@ -74,10 +76,10 @@ module peripheral_design #(
   output logic                  wready,
 
   // Write Response Channel
-  output logic [  ID_WIDTH-1:0] bid,
-  output logic [           1:0] bresp,
-  output logic                  bvalid,
-  input  logic                  bready,
+  output logic [ID_WIDTH-1:0] bid,
+  output logic [         1:0] bresp,
+  output logic                bvalid,
+  input  logic                bready,
 
   // Read Address Channel (AXI4)
   input  logic [  ID_WIDTH-1:0] arid,
@@ -102,15 +104,17 @@ module peripheral_design #(
   input  logic                  rready
 );
 
+  // Serial feedback path and interrupt status.
   logic uart_tx_rx_loopback;
   logic uart_event_o;
 
+  // Feed the transmitted serial stream back to the receiver.
   peripheral_uart_axi4 #(
     .AXI_ID_WIDTH  (ID_WIDTH),
     .AXI_ADDR_WIDTH(ADDR_WIDTH),
     .AXI_DATA_WIDTH(DATA_WIDTH),
     .AXI_STRB_WIDTH(STRB_WIDTH)
-  ) dut_uart (
+  ) u_uart (
     .aclk    (aclk),
     .aresetn (aresetn),
     .awid    (awid),

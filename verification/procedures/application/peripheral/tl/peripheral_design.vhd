@@ -40,87 +40,101 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_tl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_tl_pkg.all;
 
+-- Component interface for the TileLink test target.
 package peripheral_types_design_pkg is
 
   component peripheral_types_design is
     generic (
+      -- Memory addressing and storage capacity.
       MEM_DEPTH : positive := 64
     );
     port (
-      clk       : in  std_logic;
-      rst_n     : in  std_logic;
-      a_valid   : in  std_logic;
-      a_ready   : out std_logic;
-      a_opcode  : in  std_logic_vector(2 downto 0);
-      a_param   : in  std_logic_vector(2 downto 0);
-      a_size    : in  std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
-      a_source  : in  std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
-      a_address : in  std_logic_vector(TL_ADDR_WIDTH - 1 downto 0);
-      a_mask    : in  std_logic_vector(TL_MASK_WIDTH - 1 downto 0);
-      a_data    : in  std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-      a_corrupt : in  std_logic;
-      d_valid   : out std_logic;
-      d_ready   : in  std_logic;
-      d_opcode  : out std_logic_vector(2 downto 0);
-      d_param   : out std_logic_vector(1 downto 0);
-      d_size    : out std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
-      d_source  : out std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
-      d_sink    : out std_logic;
-      d_denied  : out std_logic;
-      d_data    : out std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-      d_corrupt : out std_logic
+      -- TileLink clock, reset and bus signals.
+      clk       : in    std_logic;
+      rst_n     : in    std_logic;
+      a_valid   : in    std_logic;
+      a_ready   : out   std_logic;
+      a_opcode  : in    std_logic_vector(2 downto 0);
+      a_param   : in    std_logic_vector(2 downto 0);
+      a_size    : in    std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
+      a_source  : in    std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
+      a_address : in    std_logic_vector(TL_ADDR_WIDTH - 1 downto 0);
+      a_mask    : in    std_logic_vector(TL_MASK_WIDTH - 1 downto 0);
+      a_data    : in    std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+      a_corrupt : in    std_logic;
+      d_valid   : out   std_logic;
+      d_ready   : in    std_logic;
+      d_opcode  : out   std_logic_vector(2 downto 0);
+      d_param   : out   std_logic_vector(1 downto 0);
+      d_size    : out   std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
+      d_source  : out   std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
+      d_sink    : out   std_logic;
+      d_denied  : out   std_logic;
+      d_data    : out   std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+      d_corrupt : out   std_logic
     );
   end component peripheral_types_design;
 
 end package peripheral_types_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_tl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_tl_pkg.all;
+
+-- TileLink UART wrapper with a serial loopback path.
 
 entity peripheral_types_design is
-    generic (
-      MEM_DEPTH : positive := 64
-    );
-    port (
-      clk       : in  std_logic;
-      rst_n     : in  std_logic;
-      a_valid   : in  std_logic;
-      a_ready   : out std_logic;
-      a_opcode  : in  std_logic_vector(2 downto 0);
-      a_param   : in  std_logic_vector(2 downto 0);
-      a_size    : in  std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
-      a_source  : in  std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
-      a_address : in  std_logic_vector(TL_ADDR_WIDTH - 1 downto 0);
-      a_mask    : in  std_logic_vector(TL_MASK_WIDTH - 1 downto 0);
-      a_data    : in  std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-      a_corrupt : in  std_logic;
-      d_valid   : out std_logic;
-      d_ready   : in  std_logic;
-      d_opcode  : out std_logic_vector(2 downto 0);
-      d_param   : out std_logic_vector(1 downto 0);
-      d_size    : out std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
-      d_source  : out std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
-      d_sink    : out std_logic;
-      d_denied  : out std_logic;
-      d_data    : out std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-      d_corrupt : out std_logic
-    );
+  generic (
+    -- Memory addressing and storage capacity.
+    MEM_DEPTH : positive := 64
+  );
+  port (
+    -- TileLink clock, reset and bus signals.
+    clk       : in    std_logic;
+    rst_n     : in    std_logic;
+    a_valid   : in    std_logic;
+    a_ready   : out   std_logic;
+    a_opcode  : in    std_logic_vector(2 downto 0);
+    a_param   : in    std_logic_vector(2 downto 0);
+    a_size    : in    std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
+    a_source  : in    std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
+    a_address : in    std_logic_vector(TL_ADDR_WIDTH - 1 downto 0);
+    a_mask    : in    std_logic_vector(TL_MASK_WIDTH - 1 downto 0);
+    a_data    : in    std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+    a_corrupt : in    std_logic;
+    d_valid   : out   std_logic;
+    d_ready   : in    std_logic;
+    d_opcode  : out   std_logic_vector(2 downto 0);
+    d_param   : out   std_logic_vector(1 downto 0);
+    d_size    : out   std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
+    d_source  : out   std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
+    d_sink    : out   std_logic;
+    d_denied  : out   std_logic;
+    d_data    : out   std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+    d_corrupt : out   std_logic
+  );
 end entity peripheral_types_design;
 
+-- Feed transmitted data back to the receiver.
+
 architecture rtl of peripheral_types_design is
+
+  -- Route the serial output back to the receiver.
   signal uart_loopback : std_logic;
   signal uart_event_o  : std_logic;
   signal d_sink_vec    : std_logic_vector(0 downto 0);
+
 begin
+
   d_sink <= d_sink_vec(0);
 
-  dut_uart : entity work.peripheral_uart_tl
+  -- Connect the UART core to the loopback test interface.
+  u_dut_uart : entity work.peripheral_uart_tl
     generic map (
       TL_AW    => TL_ADDR_WIDTH,
       TL_DW    => TL_DATA_WIDTH,
@@ -156,4 +170,5 @@ begin
       tx_o        => uart_loopback,
       event_o     => uart_event_o
     );
+
 end architecture rtl;

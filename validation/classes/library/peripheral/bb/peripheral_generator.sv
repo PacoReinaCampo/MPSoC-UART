@@ -39,31 +39,44 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Queue Backbone writes and matching reads for the driver.
 class peripheral_generator;
+  // Write and read pair count for stimulus generation.
   int count;
+  // FIFO of stimulus requests awaiting the driver.
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(mailbox #(peripheral_transaction) generator_to_driver);
+  // Retain the mailbox that supplies transactions to the driver.
+  function new(
+  // Stimulus mailbox shared with the generator.
+               input mailbox#(peripheral_transaction) generator_to_driver);
     this.generator_to_driver = generator_to_driver;
   endfunction
 
-  task push_wr_rd(input logic [13:0] a, input logic [15:0] d, input logic [1:0] s);
-    peripheral_transaction wr_tr, rd_tr;
+  // Queue a write followed by a read at the same address.
+  task push_wr_rd(input logic [13:0] address,  // Target address.
+                  input logic [15:0] write_data,  // Write payload.
+                  input logic [1:0] byte_enable  // Active byte lanes.
+                    );
+    // Separate handles keep the write and read transactions independent.
+    peripheral_transaction wr_tr;
+    peripheral_transaction rd_tr;
     wr_tr          = new();
-    wr_tr.addr     = a;
-    wr_tr.wdata    = d;
-    wr_tr.strb     = s;
+    wr_tr.addr     = address;
+    wr_tr.wdata    = write_data;
+    wr_tr.strb     = byte_enable;
     wr_tr.is_write = 1'b1;
     generator_to_driver.put(wr_tr);
 
     rd_tr          = new();
-    rd_tr.addr     = a;
+    rd_tr.addr     = address;
     rd_tr.wdata    = '0;
     rd_tr.strb     = 2'b00;
     rd_tr.is_write = 1'b0;
     generator_to_driver.put(rd_tr);
   endtask
 
+  // Generate write and read pairs for the selected addresses.
   task run();
     // 1. Write BAUD = 0x0002 (16-bit) & readback
     push_wr_rd(14'h0041, 16'h0002, 2'b11);

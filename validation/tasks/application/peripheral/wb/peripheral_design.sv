@@ -41,27 +41,33 @@
 
 import peripheral_wb_pkg::*;
 
+// Wrap the Wishbone UART with serial TX connected to RX for loopback tests.
 module peripheral_design #(
+  // Memory depth retained for bus model compatibility.
   parameter MEM_DEPTH = 64
 ) (
-  input  logic                     wb_clk_i,
-  input  logic                     wb_rst_i,
+  // Wishbone bus with active-high reset.
+  input logic wb_clk_i,
+  input logic wb_rst_i,
 
-  input  logic [WB_ADDR_WIDTH-1:0] wb_adr_i,
-  input  logic [WB_DATA_WIDTH-1:0] wb_dat_i,
-  input  logic [ WB_SEL_WIDTH-1:0] wb_sel_i,
-  input  logic                     wb_we_i,
-  input  logic                     wb_cyc_i,
-  input  logic                     wb_stb_i,
-  input  logic [              2:0] wb_cti_i,
-  input  logic [              1:0] wb_bte_i,
+  // Address, data and transfer controls.
+  input logic [WB_ADDR_WIDTH-1:0] wb_adr_i,
+  input logic [WB_DATA_WIDTH-1:0] wb_dat_i,
+  input logic [ WB_SEL_WIDTH-1:0] wb_sel_i,
+  input logic                     wb_we_i,
+  input logic                     wb_cyc_i,
+  input logic                     wb_stb_i,
+  input logic [              2:0] wb_cti_i,
+  input logic [              1:0] wb_bte_i,
 
+  // Read data and termination signals.
   output logic [WB_DATA_WIDTH-1:0] wb_dat_o,
   output logic                     wb_ack_o,
   output logic                     wb_err_o,
   output logic                     wb_rty_o
 );
 
+  // UART data, loopback and status signals for the byte-wide register interface.
   logic [7:0] uart_dat_o;
   logic       uart_tx_rx_loopback;
   logic       uart_int_o;
@@ -73,10 +79,11 @@ module peripheral_design #(
   assign wb_err_o = 1'b0;
   assign wb_rty_o = 1'b0;
 
+  // Feed the transmitted serial stream back to the receiver.
   peripheral_uart_wb #(
     .SIM  (0),
     .DEBUG(0)
-  ) dut_uart (
+  ) u_uart (
     .wb_clk_i (wb_clk_i),
     .wb_rst_i (wb_rst_i),
     .wb_adr_i (wb_adr_i[2:0]),

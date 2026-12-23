@@ -38,16 +38,24 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Translate transaction fields into AHB4 bus transfers.
 class peripheral_driver;
+  // Virtual interface bound to the simulated bus.
   virtual peripheral_design_if vif;
+  // FIFO of stimulus requests awaiting the driver.
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(mailbox #(peripheral_transaction) generator_to_driver, virtual peripheral_design_if vif);
+  // Bind the request mailbox and virtual interface.
+  function new(input mailbox#(peripheral_transaction) generator_to_driver,  // Stimulus requests.
+               input virtual peripheral_design_if vif  // Shared bus interface.
+                 );
     this.generator_to_driver = generator_to_driver;
-    this.vif = vif;
+    this.vif                 = vif;
   endfunction
 
+  // Drive each queued transfer on the AHB4 interface.
   task run();
+    // Request currently driven on the bus.
     peripheral_transaction tr;
     forever begin
       generator_to_driver.get(tr);
@@ -57,8 +65,7 @@ class peripheral_driver;
       vif.haddr  = tr.addr;
       vif.htrans = HTRANS_NONSEQ;
       vif.hwrite = tr.is_write;
-      vif.hsize  = (tr.strb == 4'b0001) ? HSIZE_BYTE :
-                   (tr.strb == 4'b0011) ? HSIZE_HWORD : HSIZE_WORD;
+      vif.hsize  = (tr.strb == 4'b0001) ? HSIZE_BYTE : (tr.strb == 4'b0011) ? HSIZE_HWORD : HSIZE_WORD;
       vif.hready = vif.hreadyout;
       @(posedge vif.hclk);
 

@@ -38,28 +38,41 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Collect APB4 transfers for the reference model.
 class peripheral_uvm_monitor extends uvm_monitor;
   `uvm_component_utils(peripheral_uvm_monitor)
+  // Virtual interface bound to the simulated bus.
   virtual peripheral_design_if vif;
+  // Analysis port for completed transfers.
   uvm_analysis_port #(peripheral_uvm_sequence_item) item_collect_port;
 
-  function new(string name = "monitor", uvm_component parent = null);
+  // Pass the instance name and parent to the UVM component hierarchy.
+  function new(input string name = "monitor",  // Factory instance name.
+               input uvm_component parent = null  // Parent component.
+                 );
     super.new(name, parent);
     item_collect_port = new("item_collect_port", this);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Retrieve the virtual interface from the configuration database.
+  function void build_phase(
+  // UVM phase supplied by the scheduler.
+                            input uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
-  task run_phase(uvm_phase phase);
+  // Publish sampled transfers through the analysis port.
+  task run_phase(
+  // UVM phase supplied by the scheduler.
+                 input uvm_phase phase);
+    // Transaction assembled from the sampled bus signals.
     peripheral_uvm_sequence_item obs;
     forever begin
       @(posedge vif.pclk);
       if (vif.presetn && vif.psel && vif.penable && vif.pready) begin
-        obs = peripheral_uvm_sequence_item::type_id::create("obs");
+        obs          = peripheral_uvm_sequence_item::type_id::create("obs");
         obs.addr     = vif.paddr;
         obs.is_write = vif.pwrite;
         obs.strb     = vif.pstrb;

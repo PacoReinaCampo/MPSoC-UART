@@ -38,11 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the BB slave port contract without driving transactions.
 module peripheral_bfm_slave_bb (
   // Global Signals
-  input  logic        mclk,
-  input  logic        puc_rst,
-  input  logic        smclk_en,
+  input logic mclk,
+  input logic puc_rst,
+  input logic smclk_en,
 
   // BackBone Slave Interface
   input  logic [13:0] per_addr,

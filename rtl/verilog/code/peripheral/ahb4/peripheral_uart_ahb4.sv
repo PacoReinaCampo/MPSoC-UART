@@ -38,26 +38,28 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the AHB4 bus to the UART register bank and serial datapath.
 module peripheral_uart_ahb4 #(
+  // AHB address and data widths in bits.
   parameter HADDR_SIZE = 32,
   parameter HDATA_SIZE = 32
 ) (
   // AHB-Lite Slave Interface
-  input  logic                  HRESETn,
-  input  logic                  HCLK,
-  input  logic                  HSEL,
-  input  logic [HADDR_SIZE-1:0] HADDR,
-  input  logic [HDATA_SIZE-1:0] HWDATA,
-  output logic [HDATA_SIZE-1:0] HRDATA,
-  input  logic                  HWRITE,
-  input  logic [           2:0] HSIZE,
-  input  logic [           2:0] HBURST,
-  input  logic [           3:0] HPROT,
-  input  logic [           1:0] HTRANS,
-  input  logic                  HMASTLOCK,
-  output logic                  HREADYOUT,
-  input  logic                  HREADY,
-  output logic                  HRESP,
+  input  logic                  hreset_n,
+  input  logic                  hclk,
+  input  logic                  hsel,
+  input  logic [HADDR_SIZE-1:0] haddr,
+  input  logic [HDATA_SIZE-1:0] hwdata,
+  output logic [HDATA_SIZE-1:0] hrdata,
+  input  logic                  hwrite,
+  input  logic [           2:0] hsize,
+  input  logic [           2:0] hburst,
+  input  logic [           3:0] hprot,
+  input  logic [           1:0] htrans,
+  input  logic                  hmastlock,
+  output logic                  hreadyout,
+  input  logic                  hready,
+  output logic                  hresp,
 
   // UART signals
   input  logic rx_i,    // Receiver input
@@ -70,8 +72,18 @@ module peripheral_uart_ahb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   // register addresses
-  parameter RBR = 3'h0, THR = 3'h0, DLL = 3'h0, IER = 3'h1, DLM = 3'h1, IIR = 3'h2;
-  parameter FCR = 3'h2, LCR = 3'h3, MCR = 3'h4, LSR = 3'h5, MSR = 3'h6, SCR = 3'h7;
+  parameter RBR = 3'h0;
+  parameter THR = 3'h0;
+  parameter DLL = 3'h0;
+  parameter IER = 3'h1;
+  parameter DLM = 3'h1;
+  parameter IIR = 3'h2;
+  parameter FCR = 3'h2;
+  parameter LCR = 3'h3;
+  parameter MCR = 3'h4;
+  parameter LSR = 3'h5;
+  parameter MSR = 3'h6;
+  parameter SCR = 3'h7;
 
   parameter TX_FIFO_DEPTH = 16;  // in bytes
   parameter RX_FIFO_DEPTH = 16;  // in bytes
@@ -85,47 +97,57 @@ module peripheral_uart_ahb4 #(
   logic       ahb_write_q;
   logic [2:0] ahb_addr_q;
 
+  // Registered values and pending updates for the UART register bank.
   logic [7:0] regs_q          [0:9];
-  logic [7:0] regs_n          [0:9];
-  logic [1:0] trigger_level_n, trigger_level_q;
+  logic [7:0] regs_d          [0:9];
+  logic [1:0] trigger_level_d;
+  logic [1:0] trigger_level_q;
 
   // receive buffer register, read only
   logic [7:0] rx_data;
   logic       parity_error;
-  logic [3:0] IIR_o;
+  logic [3:0] iir_o;
   logic [3:0] clr_int;
 
   // tx flow control
-  logic       tx_ready;
+  logic tx_ready;
 
   // rx flow control
-  logic       rx_valid;
+  logic rx_valid;
 
-  logic tx_fifo_clr_n, tx_fifo_clr_q;
-  logic rx_fifo_clr_n, rx_fifo_clr_q;
+  // Staged and registered FIFO clear requests.
+  logic tx_fifo_clr_d;
+  logic tx_fifo_clr_q;
+  logic rx_fifo_clr_d;
+  logic rx_fifo_clr_q;
 
-  logic                           fifo_tx_valid;
-  logic                           tx_valid;
-  logic                           fifo_rx_valid;
-  logic                           fifo_rx_ready;
-  logic                           rx_ready;
+  // Valid and ready handshakes between the transmit and receive queues.
+  logic fifo_tx_valid;
+  logic tx_valid;
+  logic fifo_rx_valid;
+  logic fifo_rx_ready;
+  logic rx_ready;
 
-  logic [                    7:0] fifo_tx_data;
-  logic [                    8:0] fifo_rx_data;
+  // Payload buses between serial logic and FIFO storage.
+  logic [7:0] fifo_tx_data;
+  logic [8:0] fifo_rx_data;
 
+  // Serial payload and queue occupancy counters.
   logic [                    7:0] tx_data;
   logic [$clog2(TX_FIFO_DEPTH):0] tx_elements;
   logic [$clog2(RX_FIFO_DEPTH):0] rx_elements;
 
-  integer                         i;
+  // Index for copying the UART register bank.
+  integer i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  peripheral_uart_rx peripheral_uart_rx_i (
-    .clk_i          (HCLK),
-    .rstn_i         (HRESETn),
+  // Sample serial data and deliver received bytes with parity status.
+  peripheral_uart_rx u_uart_rx (
+    .clk_i          (hclk),
+    .rstn_i         (hreset_n),
     .rx_i           (rx_i),
     .cfg_en_i       (1'b1),
     .cfg_div_i      ({regs_q[DLM+'d8], regs_q[DLL+'d8]}),
@@ -139,9 +161,10 @@ module peripheral_uart_ahb4 #(
     .rx_ready_i     (rx_ready)
   );
 
-  peripheral_uart_tx peripheral_uart_tx_i (
-    .clk_i          (HCLK),
-    .rstn_i         (HRESETn),
+  // Serialize the next available byte using the programmed frame format.
+  peripheral_uart_tx u_uart_tx (
+    .clk_i          (hclk),
+    .rstn_i         (hreset_n),
     .tx_o           (tx_o),
     .busy_o         (),
     .cfg_en_i       (1'b1),
@@ -155,12 +178,13 @@ module peripheral_uart_ahb4 #(
     .tx_ready_o(tx_ready)
   );
 
+  // Buffer received bytes and their error indication until read.
   peripheral_uart_fifo #(
     .DATA_WIDTH  (9),
     .BUFFER_DEPTH(RX_FIFO_DEPTH)
-  ) uart_rx_fifo_i (
-    .clk_i (HCLK),
-    .rstn_i(HRESETn),
+  ) u_uart_rx_fifo (
+    .clk_i (hclk),
+    .rstn_i(hreset_n),
 
     .clr_i(rx_fifo_clr_q),
 
@@ -175,12 +199,13 @@ module peripheral_uart_ahb4 #(
     .ready_o(rx_ready)
   );
 
+  // Buffer software writes while serial transmission is busy.
   peripheral_uart_fifo #(
     .DATA_WIDTH  (8),
     .BUFFER_DEPTH(TX_FIFO_DEPTH)
-  ) uart_tx_fifo_i (
-    .clk_i (HCLK),
-    .rstn_i(HRESETn),
+  ) u_uart_tx_fifo (
+    .clk_i (hclk),
+    .rstn_i(hreset_n),
 
     .clr_i(tx_fifo_clr_q),
 
@@ -195,18 +220,19 @@ module peripheral_uart_ahb4 #(
     .ready_o()
   );
 
+  // Select interrupt requests using FIFO levels and enabled causes.
   peripheral_uart_interrupt #(
     .TX_FIFO_DEPTH(TX_FIFO_DEPTH),
     .RX_FIFO_DEPTH(RX_FIFO_DEPTH)
-  ) peripheral_uart_interrupt_i (
-    .clk_i (HCLK),
-    .rstn_i(HRESETn),
+  ) u_uart_interrupt (
+    .clk_i (hclk),
+    .rstn_i(hreset_n),
 
-    .IER_i(regs_q[IER][2:0]),  // interrupt enable register
-    .RDA_i(regs_n[LSR][0]),    // receiver data available
-    .CTI_i(1'b0),              // character timeout indication
+    .ier_i(regs_q[IER][2:0]),  // interrupt enable register
+    .rda_i(regs_d[LSR][0]),    // receiver data available
+    .cti_i(1'b0),              // character timeout indication
 
-    .error_i        (regs_n[LSR][2]),
+    .error_i        (regs_d[LSR][2]),
     .rx_elements_i  (rx_elements),
     .tx_elements_i  (tx_elements),
     .trigger_level_i(trigger_level_q),
@@ -214,71 +240,72 @@ module peripheral_uart_ahb4 #(
     .clr_int_i(clr_int),  // one hot
 
     .interrupt_o(event_o),
-    .IIR_o      (IIR_o)
+    .iir_o      (iir_o)
   );
 
   // Native AHB-Lite Address Phase Latch
-  always @(posedge HCLK, negedge HRESETn) begin
-    if (~HRESETn) begin
+  always @(posedge hclk, negedge hreset_n) begin : p_address_phase
+    if (~hreset_n) begin
       ahb_valid_q <= 1'b0;
       ahb_write_q <= 1'b0;
       ahb_addr_q  <= 3'b000;
-    end else if (HREADY) begin
-      ahb_valid_q <= HSEL && ((HTRANS == peripheral_ahb4_pkg::HTRANS_NONSEQ) || (HTRANS == peripheral_ahb4_pkg::HTRANS_SEQ));
-      ahb_write_q <= HWRITE;
-      ahb_addr_q  <= HADDR[4:2];
+    end else if (hready) begin
+      ahb_valid_q <= hsel &&
+        ((htrans == peripheral_ahb4_pkg::HTRANS_NONSEQ) || (htrans == peripheral_ahb4_pkg::HTRANS_SEQ));
+      ahb_write_q <= hwrite;
+      ahb_addr_q <= haddr[4:2];
     end
   end
 
   // UART Registers
 
   // register write and update logic (AHB Data Phase)
-  always @(*) begin
+  always @(*) begin : p_register_write
     for (i = 0; i < 10; i = i + 1) begin
-      regs_n[i] = regs_q[i];
+      regs_d[i] = regs_q[i];
     end
-    trigger_level_n = trigger_level_q;
+    trigger_level_d = trigger_level_q;
     fifo_tx_valid   = 1'b0;
     fifo_tx_data    = 8'h00;
-    tx_fifo_clr_n   = 1'b0;  // self clearing
-    rx_fifo_clr_n   = 1'b0;  // self clearing
+    tx_fifo_clr_d   = 1'b0;  // self clearing
+    rx_fifo_clr_d   = 1'b0;  // self clearing
     // rx status
-    regs_n[LSR][0]  = fifo_rx_valid;  // rx fifo has data
+    regs_d[LSR][0]  = fifo_rx_valid;  // rx fifo has data
     // parity error on receiving part has occurred
-    regs_n[LSR][2]  = fifo_rx_valid & fifo_rx_data[8];  // parity error is detected when element is retrieved
+    regs_d[LSR][2]  = fifo_rx_valid & fifo_rx_data[8];  // parity error is detected when element is retrieved
     // tx status register
-    regs_n[LSR][5]  = ~(|tx_elements);  // fifo is empty
-    regs_n[LSR][6]  = tx_ready & ~(|tx_elements);  // shift register and fifo are empty
+    regs_d[LSR][5]  = ~(|tx_elements);  // fifo is empty
+    regs_d[LSR][6]  = tx_ready & ~(|tx_elements);  // shift register and fifo are empty
     if (ahb_valid_q && ahb_write_q) begin
       case (ahb_addr_q)
         THR: begin  // either THR or DLL
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            regs_n[DLL+'d8] = HWDATA[7:0];
+            regs_d[DLL+'d8] = hwdata[7:0];
           end else begin
-            fifo_tx_data  = HWDATA[7:0];
+            fifo_tx_data  = hwdata[7:0];
             fifo_tx_valid = 1'b1;
           end
         end
         IER: begin  // either IER or DLM
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            regs_n[DLM+'d8] = HWDATA[7:0];
+            regs_d[DLM+'d8] = hwdata[7:0];
           end else begin
-            regs_n[IER] = HWDATA[7:0];
+            regs_d[IER] = hwdata[7:0];
           end
         end
         LCR: begin
-          regs_n[LCR] = HWDATA[7:0];
+          regs_d[LCR] = hwdata[7:0];
         end
         FCR: begin  // write only register, fifo control register
-          rx_fifo_clr_n   = HWDATA[1];
-          tx_fifo_clr_n   = HWDATA[2];
-          trigger_level_n = HWDATA[7:6];
+          rx_fifo_clr_d   = hwdata[1];
+          tx_fifo_clr_d   = hwdata[2];
+          trigger_level_d = hwdata[7:6];
         end
         MCR: begin
-          regs_n[MCR] = HWDATA[7:0];
+          regs_d[MCR] = hwdata[7:0];
         end
         SCR: begin
-          regs_n[SCR] = HWDATA[7:0];
+          regs_d[SCR] = hwdata[7:0];
         end
         default: begin
         end
@@ -287,47 +314,47 @@ module peripheral_uart_ahb4 #(
   end
 
   // register read logic (AHB Data Phase)
-  always @(*) begin
-    HRDATA        = {HDATA_SIZE{1'b0}};
+  always @(*) begin : p_register_read
+    hrdata        = {HDATA_SIZE{1'b0}};
     fifo_rx_ready = 1'b0;
     clr_int       = 4'b0;
     if (ahb_valid_q && !ahb_write_q) begin
       case (ahb_addr_q)
         RBR: begin  // either RBR or DLL
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            HRDATA = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[DLL+'d8]};
+            hrdata = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[DLL+'d8]};
           end else begin
             fifo_rx_ready = 1'b1;
-            HRDATA        = {{(HDATA_SIZE - 8) {1'b0}}, fifo_rx_data[7:0]};
+            hrdata        = {{(HDATA_SIZE - 8) {1'b0}}, fifo_rx_data[7:0]};
             clr_int       = 4'b1000;  // clear Received Data Available interrupt
           end
         end
         LSR: begin  // Line Status Register
-          HRDATA  = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[LSR]};
+          hrdata  = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[LSR]};
           clr_int = 4'b1100;  // clear parity interrupt error
         end
         LCR: begin  // Line Control Register
-          HRDATA = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[LCR]};
+          hrdata = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[LCR]};
         end
         IER: begin  // either IER or DLM
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            HRDATA = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[DLM+'d8]};
+            hrdata = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[DLM+'d8]};
           end else begin
-            HRDATA = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[IER]};
+            hrdata = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[IER]};
           end
         end
         IIR: begin  // interrupt identification register read only
-          HRDATA  = {{(HDATA_SIZE - 8) {1'b0}}, 1'b1, 1'b1, 2'b0, IIR_o};
+          hrdata  = {{(HDATA_SIZE - 8) {1'b0}}, 1'b1, 1'b1, 2'b0, iir_o};
           clr_int = 4'b0100;  // clear Transmitter Holding Register Empty
         end
         MCR: begin
-          HRDATA = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[MCR]};
+          hrdata = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[MCR]};
         end
         MSR: begin
-          HRDATA = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[MSR]};
+          hrdata = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[MSR]};
         end
         SCR: begin
-          HRDATA = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[SCR]};
+          hrdata = {{(HDATA_SIZE - 8) {1'b0}}, regs_q[SCR]};
         end
         default: begin
         end
@@ -336,8 +363,8 @@ module peripheral_uart_ahb4 #(
   end
 
   // synchronous part
-  always @(posedge HCLK, negedge HRESETn) begin
-    if (~HRESETn) begin
+  always @(posedge hclk, negedge hreset_n) begin : p_register_bank
+    if (~hreset_n) begin
       regs_q[RBR]     <= 8'h00;
       regs_q[IER]     <= 8'h00;
       regs_q[IIR]     <= 8'h01;
@@ -353,15 +380,15 @@ module peripheral_uart_ahb4 #(
       rx_fifo_clr_q   <= 1'b0;
     end else begin
       for (i = 0; i < 10; i = i + 1) begin
-        regs_q[i] <= regs_n[i];
+        regs_q[i] <= regs_d[i];
       end
-      trigger_level_q <= trigger_level_n;
-      tx_fifo_clr_q   <= tx_fifo_clr_n;
-      rx_fifo_clr_q   <= rx_fifo_clr_n;
+      trigger_level_q <= trigger_level_d;
+      tx_fifo_clr_q   <= tx_fifo_clr_d;
+      rx_fifo_clr_q   <= rx_fifo_clr_d;
     end
   end
 
   // Zero-wait-state AHB-Lite slave response
-  assign HREADYOUT = 1'b1;
-  assign HRESP     = peripheral_ahb4_pkg::HRESP_OKAY;
+  assign hreadyout = 1'b1;
+  assign hresp     = peripheral_ahb4_pkg::HRESP_OKAY;
 endmodule

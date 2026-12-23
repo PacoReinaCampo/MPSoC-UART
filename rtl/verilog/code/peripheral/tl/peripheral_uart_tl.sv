@@ -38,7 +38,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the TL bus to the UART register bank and serial datapath.
 module peripheral_uart_tl #(
+  // TileLink channel widths and byte-lane geometry.
   parameter TL_AW    = 32,
   parameter TL_DW    = 32,
   parameter TL_SRCW  = 8,
@@ -47,8 +49,8 @@ module peripheral_uart_tl #(
   parameter TL_SZW   = 2
 ) (
   // Global Signals
-  input  logic                clk_i,
-  input  logic                rstn_i,
+  input logic clk_i,
+  input logic rstn_i,
 
   // TileLink Channel A (Request)
   input  logic [         2:0] a_opcode_i,
@@ -75,9 +77,9 @@ module peripheral_uart_tl #(
   input  logic                d_ready_i,
 
   // UART Signals
-  input  logic                rx_i,    // Receiver input
-  output logic                tx_o,    // Transmitter output
-  output logic                event_o  // Interrupt/event output
+  input  logic rx_i,    // Receiver input
+  output logic tx_o,    // Transmitter output
+  output logic event_o  // Interrupt/event output
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -85,8 +87,18 @@ module peripheral_uart_tl #(
   //////////////////////////////////////////////////////////////////////////////
 
   // register addresses
-  parameter RBR = 3'h0, THR = 3'h0, DLL = 3'h0, IER = 3'h1, DLM = 3'h1, IIR = 3'h2;
-  parameter FCR = 3'h2, LCR = 3'h3, MCR = 3'h4, LSR = 3'h5, MSR = 3'h6, SCR = 3'h7;
+  parameter RBR = 3'h0;
+  parameter THR = 3'h0;
+  parameter DLL = 3'h0;
+  parameter IER = 3'h1;
+  parameter DLM = 3'h1;
+  parameter IIR = 3'h2;
+  parameter FCR = 3'h2;
+  parameter LCR = 3'h3;
+  parameter MCR = 3'h4;
+  parameter LSR = 3'h5;
+  parameter MSR = 3'h6;
+  parameter SCR = 3'h7;
 
   parameter TX_FIFO_DEPTH = 16;  // in bytes
   parameter RX_FIFO_DEPTH = 16;  // in bytes
@@ -106,55 +118,65 @@ module peripheral_uart_tl #(
   logic                d_corrupt_q;
   logic                d_valid_q;
 
-  logic                tl_req_fire;
-  logic                tl_is_put;
-  logic                tl_is_get;
-  logic                tl_valid_op;
-  logic                tl_wr_en;
-  logic                tl_rd_en;
-  logic [         2:0] register_adr;
-  logic [         7:0] rd_data_comb;
+  // Accepted request and transfer qualifiers for the TileLink adapter.
+  logic       tl_req_fire;
+  logic       tl_is_put;
+  logic       tl_is_get;
+  logic       tl_valid_op;
+  logic       tl_wr_en;
+  logic       tl_rd_en;
+  logic [2:0] register_adr;
+  logic [7:0] rd_data_comb;
 
   // UART Core Signals
   logic [7:0] regs_q          [0:9];
-  logic [7:0] regs_n          [0:9];
-  logic [1:0] trigger_level_n, trigger_level_q;
+  logic [7:0] regs_d          [0:9];
+  logic [1:0] trigger_level_d;
+  logic [1:0] trigger_level_q;
 
   // receive buffer register, read only
   logic [7:0] rx_data;
   logic       parity_error;
-  logic [3:0] IIR_o;
+  logic [3:0] iir_o;
   logic [3:0] clr_int;
 
   // tx flow control
-  logic       tx_ready;
+  logic tx_ready;
 
   // rx flow control
-  logic       rx_valid;
+  logic rx_valid;
 
-  logic tx_fifo_clr_n, tx_fifo_clr_q;
-  logic rx_fifo_clr_n, rx_fifo_clr_q;
+  // Staged and registered FIFO clear requests.
+  logic tx_fifo_clr_d;
+  logic tx_fifo_clr_q;
+  logic rx_fifo_clr_d;
+  logic rx_fifo_clr_q;
 
-  logic                           fifo_tx_valid;
-  logic                           tx_valid;
-  logic                           fifo_rx_valid;
-  logic                           fifo_rx_ready;
-  logic                           rx_ready;
+  // Valid and ready handshakes between the transmit and receive queues.
+  logic fifo_tx_valid;
+  logic tx_valid;
+  logic fifo_rx_valid;
+  logic fifo_rx_ready;
+  logic rx_ready;
 
-  logic [                    7:0] fifo_tx_data;
-  logic [                    8:0] fifo_rx_data;
+  // Payload buses between serial logic and FIFO storage.
+  logic [7:0] fifo_tx_data;
+  logic [8:0] fifo_rx_data;
 
+  // Serial payload and queue occupancy counters.
   logic [                    7:0] tx_data;
   logic [$clog2(TX_FIFO_DEPTH):0] tx_elements;
   logic [$clog2(RX_FIFO_DEPTH):0] rx_elements;
 
-  integer                         i;
+  // Index for copying the UART register bank.
+  integer i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  peripheral_uart_rx peripheral_uart_rx_i (
+  // Sample serial data and deliver received bytes with parity status.
+  peripheral_uart_rx u_uart_rx (
     .clk_i          (clk_i),
     .rstn_i         (rstn_i),
     .rx_i           (rx_i),
@@ -170,7 +192,8 @@ module peripheral_uart_tl #(
     .rx_ready_i     (rx_ready)
   );
 
-  peripheral_uart_tx peripheral_uart_tx_i (
+  // Serialize the next available byte using the programmed frame format.
+  peripheral_uart_tx u_uart_tx (
     .clk_i          (clk_i),
     .rstn_i         (rstn_i),
     .tx_o           (tx_o),
@@ -186,10 +209,11 @@ module peripheral_uart_tl #(
     .tx_ready_o(tx_ready)
   );
 
+  // Buffer received bytes and their error indication until read.
   peripheral_uart_fifo #(
     .DATA_WIDTH  (9),
     .BUFFER_DEPTH(RX_FIFO_DEPTH)
-  ) uart_rx_fifo_i (
+  ) u_uart_rx_fifo (
     .clk_i (clk_i),
     .rstn_i(rstn_i),
 
@@ -206,10 +230,11 @@ module peripheral_uart_tl #(
     .ready_o(rx_ready)
   );
 
+  // Buffer software writes while serial transmission is busy.
   peripheral_uart_fifo #(
     .DATA_WIDTH  (8),
     .BUFFER_DEPTH(TX_FIFO_DEPTH)
-  ) uart_tx_fifo_i (
+  ) u_uart_tx_fifo (
     .clk_i (clk_i),
     .rstn_i(rstn_i),
 
@@ -226,18 +251,19 @@ module peripheral_uart_tl #(
     .ready_o()
   );
 
+  // Select interrupt requests using FIFO levels and enabled causes.
   peripheral_uart_interrupt #(
     .TX_FIFO_DEPTH(TX_FIFO_DEPTH),
     .RX_FIFO_DEPTH(RX_FIFO_DEPTH)
-  ) peripheral_uart_interrupt_i (
+  ) u_uart_interrupt (
     .clk_i (clk_i),
     .rstn_i(rstn_i),
 
-    .IER_i(regs_q[IER][2:0]),  // interrupt enable register
-    .RDA_i(regs_n[LSR][0]),    // receiver data available
-    .CTI_i(1'b0),              // character timeout indication
+    .ier_i(regs_q[IER][2:0]),  // interrupt enable register
+    .rda_i(regs_d[LSR][0]),    // receiver data available
+    .cti_i(1'b0),              // character timeout indication
 
-    .error_i        (regs_n[LSR][2]),
+    .error_i        (regs_d[LSR][2]),
     .rx_elements_i  (rx_elements),
     .tx_elements_i  (tx_elements),
     .trigger_level_i(trigger_level_q),
@@ -245,30 +271,32 @@ module peripheral_uart_tl #(
     .clr_int_i(clr_int),  // one hot
 
     .interrupt_o(event_o),
-    .IIR_o      (IIR_o)
+    .iir_o      (iir_o)
   );
 
   // Native TileLink TL-UL Handshake & Decode
-  assign a_ready_o    = ~d_valid_q;
-  assign tl_req_fire  = a_valid_i && a_ready_o;
-  assign tl_is_put    = (a_opcode_i == peripheral_tl_pkg::TL_A_PUT_FULL_DATA) || (a_opcode_i == peripheral_tl_pkg::TL_A_PUT_PARTIAL_DATA);
-  assign tl_is_get    = (a_opcode_i == peripheral_tl_pkg::TL_A_GET);
-  assign tl_valid_op  = tl_is_put || tl_is_get;
-  assign tl_wr_en     = tl_req_fire && ~a_corrupt_i && tl_is_put && a_mask_i[0];
-  assign tl_rd_en     = tl_req_fire && ~a_corrupt_i && tl_is_get;
+  assign a_ready_o = ~d_valid_q;
+  assign tl_req_fire = a_valid_i && a_ready_o;
+  assign tl_is_put = (a_opcode_i == peripheral_tl_pkg::TL_A_PUT_FULL_DATA) ||
+    (a_opcode_i == peripheral_tl_pkg::TL_A_PUT_PARTIAL_DATA);
+  assign tl_is_get = (a_opcode_i == peripheral_tl_pkg::TL_A_GET);
+  assign tl_valid_op = tl_is_put || tl_is_get;
+  assign tl_wr_en = tl_req_fire && ~a_corrupt_i && tl_is_put && a_mask_i[0];
+  assign tl_rd_en = tl_req_fire && ~a_corrupt_i && tl_is_get;
   assign register_adr = a_address_i[4:2];
 
-  assign d_opcode_o   = d_opcode_q;
-  assign d_param_o    = d_param_q;
-  assign d_size_o     = d_size_q;
-  assign d_source_o   = d_source_q;
-  assign d_sink_o     = d_sink_q;
-  assign d_denied_o   = d_denied_q;
-  assign d_data_o     = d_data_q;
-  assign d_corrupt_o  = d_corrupt_q;
-  assign d_valid_o    = d_valid_q;
+  assign d_opcode_o  = d_opcode_q;
+  assign d_param_o   = d_param_q;
+  assign d_size_o    = d_size_q;
+  assign d_source_o  = d_source_q;
+  assign d_sink_o    = d_sink_q;
+  assign d_denied_o  = d_denied_q;
+  assign d_data_o    = d_data_q;
+  assign d_corrupt_o = d_corrupt_q;
+  assign d_valid_o   = d_valid_q;
 
-  always @(posedge clk_i, negedge rstn_i) begin
+  // Hold the TileLink response until the host accepts it.
+  always @(posedge clk_i, negedge rstn_i) begin : p_response_channel
     if (~rstn_i) begin
       d_opcode_q  <= peripheral_tl_pkg::TL_D_ACCESS_ACK;
       d_param_q   <= 2'b00;
@@ -299,27 +327,27 @@ module peripheral_uart_tl #(
   // UART Registers
 
   // register write and update logic
-  always @(*) begin
+  always @(*) begin : p_register_write
     for (i = 0; i < 10; i = i + 1) begin
-      regs_n[i] = regs_q[i];
+      regs_d[i] = regs_q[i];
     end
-    trigger_level_n = trigger_level_q;
+    trigger_level_d = trigger_level_q;
     fifo_tx_valid   = 1'b0;
     fifo_tx_data    = 8'h00;
-    tx_fifo_clr_n   = 1'b0;  // self clearing
-    rx_fifo_clr_n   = 1'b0;  // self clearing
+    tx_fifo_clr_d   = 1'b0;  // self clearing
+    rx_fifo_clr_d   = 1'b0;  // self clearing
     // rx status
-    regs_n[LSR][0]  = fifo_rx_valid;  // rx fifo has data
+    regs_d[LSR][0]  = fifo_rx_valid;  // rx fifo has data
     // parity error on receiving part has occurred
-    regs_n[LSR][2]  = fifo_rx_valid & fifo_rx_data[8];  // parity error is detected when element is retrieved
+    regs_d[LSR][2]  = fifo_rx_valid & fifo_rx_data[8];  // parity error is detected when element is retrieved
     // tx status register
-    regs_n[LSR][5]  = ~(|tx_elements);  // fifo is empty
-    regs_n[LSR][6]  = tx_ready & ~(|tx_elements);  // shift register and fifo are empty
+    regs_d[LSR][5]  = ~(|tx_elements);  // fifo is empty
+    regs_d[LSR][6]  = tx_ready & ~(|tx_elements);  // shift register and fifo are empty
     if (tl_wr_en) begin
       case (register_adr)
         THR: begin  // either THR or DLL
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            regs_n[DLL+'d8] = a_data_i[7:0];
+            regs_d[DLL+'d8] = a_data_i[7:0];
           end else begin
             fifo_tx_data  = a_data_i[7:0];
             fifo_tx_valid = 1'b1;
@@ -327,24 +355,24 @@ module peripheral_uart_tl #(
         end
         IER: begin  // either IER or DLM
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            regs_n[DLM+'d8] = a_data_i[7:0];
+            regs_d[DLM+'d8] = a_data_i[7:0];
           end else begin
-            regs_n[IER] = a_data_i[7:0];
+            regs_d[IER] = a_data_i[7:0];
           end
         end
         LCR: begin
-          regs_n[LCR] = a_data_i[7:0];
+          regs_d[LCR] = a_data_i[7:0];
         end
         FCR: begin  // write only register, fifo control register
-          rx_fifo_clr_n   = a_data_i[1];
-          tx_fifo_clr_n   = a_data_i[2];
-          trigger_level_n = a_data_i[7:6];
+          rx_fifo_clr_d   = a_data_i[1];
+          tx_fifo_clr_d   = a_data_i[2];
+          trigger_level_d = a_data_i[7:6];
         end
         MCR: begin
-          regs_n[MCR] = a_data_i[7:0];
+          regs_d[MCR] = a_data_i[7:0];
         end
         SCR: begin
-          regs_n[SCR] = a_data_i[7:0];
+          regs_d[SCR] = a_data_i[7:0];
         end
         default: begin
         end
@@ -353,7 +381,7 @@ module peripheral_uart_tl #(
   end
 
   // register read logic
-  always @(*) begin
+  always @(*) begin : p_register_read
     rd_data_comb  = 8'h00;
     fifo_rx_ready = 1'b0;
     clr_int       = 4'b0;
@@ -383,7 +411,7 @@ module peripheral_uart_tl #(
           end
         end
         IIR: begin  // interrupt identification register read only
-          rd_data_comb = {1'b1, 1'b1, 2'b0, IIR_o};
+          rd_data_comb = {1'b1, 1'b1, 2'b0, iir_o};
           clr_int      = 4'b0100;  // clear Transmitter Holding Register Empty
         end
         MCR: begin
@@ -402,7 +430,7 @@ module peripheral_uart_tl #(
   end
 
   // synchronous part
-  always @(posedge clk_i, negedge rstn_i) begin
+  always @(posedge clk_i, negedge rstn_i) begin : p_register_bank
     if (~rstn_i) begin
       regs_q[RBR]     <= 8'h00;
       regs_q[IER]     <= 8'h00;
@@ -419,11 +447,11 @@ module peripheral_uart_tl #(
       rx_fifo_clr_q   <= 1'b0;
     end else begin
       for (i = 0; i < 10; i = i + 1) begin
-        regs_q[i] <= regs_n[i];
+        regs_q[i] <= regs_d[i];
       end
-      trigger_level_q <= trigger_level_n;
-      tx_fifo_clr_q   <= tx_fifo_clr_n;
-      rx_fifo_clr_q   <= rx_fifo_clr_n;
+      trigger_level_q <= trigger_level_d;
+      tx_fifo_clr_q   <= tx_fifo_clr_d;
+      rx_fifo_clr_q   <= rx_fifo_clr_d;
     end
   end
 endmodule

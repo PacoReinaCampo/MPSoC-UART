@@ -40,40 +40,61 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.env.all;
-use work.peripheral_apb4_pkg.all;
-use work.peripheral_types_design_pkg.all;
-use work.peripheral_types_model_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
+  use work.peripheral_apb4_pkg.all;
+  use work.peripheral_types_design_pkg.all;
+  use work.peripheral_types_model_pkg.all;
+
+-- Self-checking APB4 UART testbench.
 
 entity peripheral_types_testbench is
 end entity peripheral_types_testbench;
 
+-- Drive timed bus requests and check UART readback and loopback.
+
 architecture test of peripheral_types_testbench is
-  signal pclk    : std_logic := '0';
-  signal presetn : std_logic := '0';
-  signal paddr   : std_logic_vector(PADDR_SIZE - 1 downto 0) := (others => '0');
-  signal pprot   : std_logic_vector(2 downto 0) := PPROT_NORMAL;
-  signal psel    : std_logic := '0';
-  signal penable : std_logic := '0';
-  signal pwrite  : std_logic := '0';
-  signal pwdata  : std_logic_vector(PDATA_SIZE - 1 downto 0) := (others => '0');
-  signal pstrb   : std_logic_vector(PSTRB_SIZE - 1 downto 0) := (others => '0');
-  signal pready  : std_logic;
-  signal prdata  : std_logic_vector(PDATA_SIZE - 1 downto 0);
-  signal pslverr : std_logic;
+
+  -- APB4 clock, reset and bus signals.
+  signal pclk     : std_logic                                 := '0';
+  signal preset_n : std_logic                                 := '0';
+  signal paddr    : std_logic_vector(PADDR_SIZE - 1 downto 0) := (others => '0');
+  signal pprot    : std_logic_vector(2 downto 0)              := PPROT_NORMAL;
+  signal psel     : std_logic                                 := '0';
+  signal penable  : std_logic                                 := '0';
+  signal pwrite   : std_logic                                 := '0';
+  signal pwdata   : std_logic_vector(PDATA_SIZE - 1 downto 0) := (others => '0');
+  signal pstrb    : std_logic_vector(PSTRB_SIZE - 1 downto 0) := (others => '0');
+  signal pready   : std_logic;
+  signal prdata   : std_logic_vector(PDATA_SIZE - 1 downto 0);
+  signal pslverr  : std_logic;
+
 begin
+
   pclk <= not pclk after 5 ns;
 
-  dut : entity work.peripheral_types_design
+  -- Apply bus stimulus to the design under test.
+  u_dut : entity work.peripheral_types_design
     port map (
-      pclk => pclk, presetn => presetn, paddr => paddr, pprot => pprot,
-      psel => psel, penable => penable, pwrite => pwrite, pwdata => pwdata,
-      pstrb => pstrb, pready => pready, prdata => prdata, pslverr => pslverr
+      pclk     => pclk,
+      preset_n => preset_n,
+      paddr    => paddr,
+      pprot    => pprot,
+      psel     => psel,
+      penable  => penable,
+      pwrite   => pwrite,
+      pwdata   => pwdata,
+      pstrb    => pstrb,
+      pready   => pready,
+      prdata   => prdata,
+      pslverr  => pslverr
     );
 
-  stimulus : process
+  -- Reset and configure the UART before exercising serial loopback.
+  p_stimulus : process
+
+    -- Addresses used by the UART stimulus.
     constant REG_RBR_THR_DLL : std_logic_vector(31 downto 0) := x"00000000";
     constant REG_IER_DLM     : std_logic_vector(31 downto 0) := x"00000004";
     constant REG_IIR_FCR     : std_logic_vector(31 downto 0) := x"00000008";
@@ -81,32 +102,46 @@ begin
     constant REG_LSR         : std_logic_vector(31 downto 0) := x"00000014";
     constant REG_SCR         : std_logic_vector(31 downto 0) := x"0000001C";
     constant BAUD_DIV_LO     : std_logic_vector(7 downto 0)  := x"02";
+
+    -- Readback value used by the transaction checks.
     variable rval   : std_logic_vector(7 downto 0);
     variable got_rx : boolean;
+    -- Apply reset and initialize the request signals.
+
     procedure reset_bus is
     begin
-      presetn <= '0';
-      psel    <= '0';
-      penable <= '0';
-      pwrite  <= '0';
-      paddr   <= (others => '0');
-      pwdata  <= (others => '0');
-      pstrb   <= (others => '0');
-      for i in 0 to 3 loop
-        wait until falling_edge(pclk);
-      end loop;
-      presetn <= '1';
-      wait until falling_edge(pclk);
-    end procedure;
 
-    procedure bus_write(
-      constant addr : in std_logic_vector(31 downto 0);
-      constant data : in std_logic_vector(7 downto 0)
+      preset_n <= '0';
+      psel     <= '0';
+      penable  <= '0';
+      pwrite   <= '0';
+      paddr    <= (others => '0');
+      pwdata   <= (others => '0');
+      pstrb    <= (others => '0');
+
+      for i in 0 to 3 loop
+
+        wait until falling_edge(pclk);
+
+      end loop;
+
+      preset_n <= '1';
+      wait until falling_edge(pclk);
+
+    end procedure reset_bus;
+
+    -- Issue a APB4 write and wait for completion.
+
+    procedure bus_write (
+      -- Transaction fields passed by the caller.
+      constant ADDR : in std_logic_vector(31 downto 0);
+      constant DATA : in std_logic_vector(7 downto 0)
     ) is
     begin
+
       wait until falling_edge(pclk);
-      paddr   <= addr;
-      pwdata  <= x"000000" & data;
+      paddr   <= ADDR;
+      pwdata  <= x"000000" & DATA;
       pwrite  <= '1';
       pstrb   <= "1111";
       psel    <= '1';
@@ -114,22 +149,34 @@ begin
       wait until falling_edge(pclk);
       penable <= '1';
       wait until rising_edge(pclk);
+
       while pready /= '1' loop
+
         wait until rising_edge(pclk);
+
       end loop;
-      assert pslverr = PSLVERR_OKAY report "APB4 UART write error" severity failure;
+
+      -- Require a successful APB4 response.
+      a_bus_write_pslverr : assert pslverr = PSLVERR_OKAY
+        report "APB4 UART write error" severity failure;
       wait until falling_edge(pclk);
       psel    <= '0';
       penable <= '0';
-    end procedure;
 
-    procedure bus_read(
-      constant addr : in  std_logic_vector(31 downto 0);
+    end procedure bus_write;
+
+    -- Issue a APB4 read and wait for completion.
+
+    procedure bus_read (
+      -- Transaction fields passed by the caller.
+      constant ADDR : in  std_logic_vector(31 downto 0);
+      -- Readback value used by the transaction checks.
       variable rval : out std_logic_vector(7 downto 0)
     ) is
     begin
+
       wait until falling_edge(pclk);
-      paddr   <= addr;
+      paddr   <= ADDR;
       pwdata  <= (others => '0');
       pwrite  <= '0';
       pstrb   <= "0000";
@@ -138,37 +185,60 @@ begin
       wait until falling_edge(pclk);
       penable <= '1';
       wait until rising_edge(pclk);
+
       while pready /= '1' loop
+
         wait until rising_edge(pclk);
+
       end loop;
-      assert pslverr = PSLVERR_OKAY report "APB4 UART read error" severity failure;
-      rval := prdata(7 downto 0);
+
+      -- Require a successful APB4 response.
+      a_bus_read_pslverr : assert pslverr = PSLVERR_OKAY
+        report "APB4 UART read error" severity failure;
+      rval    := prdata(7 downto 0);
       wait until falling_edge(pclk);
       psel    <= '0';
       penable <= '0';
-    end procedure;
+
+    end procedure bus_read;
+
   begin
+
     reset_bus;
+
     for i in UART_TEST_VECTOR'range loop
+
       if UART_TEST_VECTOR(i).is_write then
         bus_write(UART_TEST_VECTOR(i).addr, UART_TEST_VECTOR(i).wdata);
       else
         bus_read(UART_TEST_VECTOR(i).addr, rval);
-        assert rval = UART_TEST_VECTOR(i).exp_data
+        -- Compare register readback with the programmed value.
+        a_readback : assert rval = UART_TEST_VECTOR(i).exp_data
           report "APB4 UART vector read mismatch" severity failure;
       end if;
+
     end loop;
+
     bus_write(REG_RBR_THR_DLL, x"A5");
     got_rx := false;
-    for p in 0 to 3999 loop
+
+    for poll_index in 0 to 3999 loop
+
       bus_read(REG_LSR, rval);
+
       if rval(0) = '1' then got_rx := true; exit; end if;
+
     end loop;
-    assert got_rx report "APB4 UART RX timeout" severity failure;
+
+    -- Require receive data before the polling limit.
+    a_got_rx : assert got_rx report "APB4 UART RX timeout" severity failure;
     bus_read(REG_RBR_THR_DLL, rval);
-    assert rval = x"A5" report "APB4 UART loopback mismatch" severity failure;
+    -- Compare register readback with the programmed value.
+    a_rval_a5 : assert rval = x"A5" report "APB4 UART loopback mismatch" severity failure;
     report "Peripheral types APB4 UART PASS" severity note;
     finish;
     wait;
-  end process;
+
+  end process p_stimulus;
+
 end architecture test;

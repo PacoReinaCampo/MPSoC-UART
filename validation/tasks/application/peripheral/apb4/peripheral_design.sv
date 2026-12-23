@@ -41,42 +41,49 @@
 
 import peripheral_apb4_pkg::*;
 
+// Wrap the APB4 UART with serial TX connected to RX for loopback tests.
 module peripheral_design #(
+  // Memory depth retained for bus model compatibility.
   parameter MEM_DEPTH = 64
 ) (
-  input  logic                  pclk,
-  input  logic                  presetn,
+  // APB4 bus with active-low PRESETn.
+  input logic pclk,
+  input logic presetn,
 
-  input  logic [PADDR_SIZE-1:0] paddr,
-  input  logic [           2:0] pprot,
-  input  logic                  psel,
-  input  logic                  penable,
-  input  logic                  pwrite,
-  input  logic [PDATA_SIZE-1:0] pwdata,
-  input  logic [PSTRB_SIZE-1:0] pstrb,
+  // Address, access controls and write data.
+  input logic [PADDR_SIZE-1:0] paddr,
+  input logic [           2:0] pprot,
+  input logic                  psel,
+  input logic                  penable,
+  input logic                  pwrite,
+  input logic [PDATA_SIZE-1:0] pwdata,
+  input logic [PSTRB_SIZE-1:0] pstrb,
 
+  // Transfer completion, returned data and error status.
   output logic                  pready,
   output logic [PDATA_SIZE-1:0] prdata,
   output logic                  pslverr
 );
 
+  // Serial feedback path and interrupt status.
   logic uart_tx_rx_loopback;
   logic uart_event_o;
 
+  // Feed the transmitted serial stream back to the receiver.
   peripheral_uart_apb4 #(
     .APB_ADDR_WIDTH(12),
     .APB_DATA_WIDTH(PDATA_SIZE)
-  ) dut_uart (
-    .CLK    (pclk),
-    .RSTN   (presetn),
-    .PADDR  (paddr[11:0]),
-    .PWDATA (pwdata),
-    .PWRITE (pwrite),
-    .PSEL   (psel),
-    .PENABLE(penable),
-    .PRDATA (prdata),
-    .PREADY (pready),
-    .PSLVERR(pslverr),
+  ) u_uart (
+    .clk    (pclk),
+    .rst_n  (presetn),
+    .paddr  (paddr[11:0]),
+    .pwdata (pwdata),
+    .pwrite (pwrite),
+    .psel   (psel),
+    .penable(penable),
+    .prdata (prdata),
+    .pready (pready),
+    .pslverr(pslverr),
     .rx_i   (uart_tx_rx_loopback),
     .tx_o   (uart_tx_rx_loopback),
     .event_o(uart_event_o)

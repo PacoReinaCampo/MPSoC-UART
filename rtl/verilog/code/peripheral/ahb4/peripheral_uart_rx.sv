@@ -38,7 +38,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Receive a UART frame by sampling the start, payload, parity and stop intervals.
 module peripheral_uart_rx (
+  // Clock and active-low asynchronous reset.
   input  logic        clk_i,
   input  logic        rstn_i,
   input  logic        rx_i,
@@ -58,171 +60,187 @@ module peripheral_uart_rx (
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  parameter [2:0] IDLE = 3'b110;
-  parameter [2:0] START_BIT = 3'b101;
-  parameter [2:0] DATA = 3'b100;
-  parameter [2:0] SAVE_DATA = 3'b011;
-  parameter [2:0] PARITY = 3'b010;
-  parameter [2:0] STOP_BIT = 3'b001;
+  // Serial frame phase encodings.
+  parameter [2:0] STATE_IDLE = 3'b110;
+  parameter [2:0] STATE_START_BIT = 3'b101;
+  parameter [2:0] STATE_DATA = 3'b100;
+  parameter [2:0] STATE_SAVE_DATA = 3'b011;
+  parameter [2:0] STATE_PARITY = 3'b010;
+  parameter [2:0] STATE_STOP_BIT = 3'b001;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  logic [2:0] CS, NS;
+  // Registered serial phase and combinational successor.
+  logic [2:0] current_state;
+  logic [2:0] next_state;
 
-  logic [ 7:0] reg_data;
-  logic [ 7:0] reg_data_next;
+  // Current and next contents of the serial shift register.
+  logic [7:0] shift_data;
+  logic [7:0] shift_data_next;
 
-  logic [ 2:0] reg_rx_sync;
+  // Serial input history for start-bit detection.
+  logic [2:0] rx_sync;
 
-  logic [ 2:0] reg_bit_count;
-  logic [ 2:0] reg_bit_count_next;
+  // Current and next positions in the serial payload.
+  logic [2:0] bit_count;
+  logic [2:0] bit_count_next;
 
-  logic [ 2:0] s_target_bits;
+  // Index of the last payload bit for this frame length.
+  logic [2:0] target_bits;
 
-  logic        parity_bit;
-  logic        parity_bit_next;
+  // Current and next parity accumulators.
+  logic parity_bit;
+  logic parity_bit_next;
 
-  logic        sampleData;
+  // Enable payload capture at the selected bit boundary.
+  logic sample_data;
 
+  // Baud divider, count enable and end-of-bit indication.
   logic [15:0] baud_cnt;
   logic        baudgen_en;
   logic        bit_done;
 
-  logic        start_bit;
-  logic        set_error;
-  logic        s_rx_fall;
+  // Start-bit timing and receive error control.
+  logic start_bit;
+  logic set_error;
+  logic rx_fall;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign busy_o = (CS != IDLE);
+  assign busy_o = (current_state != STATE_IDLE);
 
-  always @(*) begin
+  // Convert the two-bit length selection to the index of the last data bit.
+  always @(*) begin : p_word_length
     case (cfg_bits_i)
-      2'b00: s_target_bits = 3'h4;
-      2'b01: s_target_bits = 3'h5;
-      2'b10: s_target_bits = 3'h6;
-      2'b11: s_target_bits = 3'h7;
+      2'b00: target_bits = 3'h4;
+      2'b01: target_bits = 3'h5;
+      2'b10: target_bits = 3'h6;
+      2'b11: target_bits = 3'h7;
     endcase
   end
 
-  always @(*) begin
-    NS                 = CS;
-    sampleData         = 1'b0;
-    reg_bit_count_next = reg_bit_count;
-    reg_data_next      = reg_data;
-    rx_valid_o         = 1'b0;
-    baudgen_en         = 1'b0;
-    start_bit          = 1'b0;
-    parity_bit_next    = parity_bit;
-    set_error          = 1'b0;
-    case (CS)
-      IDLE: begin
-        if (s_rx_fall) begin
-          NS         = START_BIT;
+  // Select the next receive phase and the shift and parity operations.
+  always @(*) begin : p_rx_decode
+    next_state      = current_state;
+    sample_data     = 1'b0;
+    bit_count_next  = bit_count;
+    shift_data_next = shift_data;
+    rx_valid_o      = 1'b0;
+    baudgen_en      = 1'b0;
+    start_bit       = 1'b0;
+    parity_bit_next = parity_bit;
+    set_error       = 1'b0;
+    case (current_state)
+      STATE_IDLE: begin
+        if (rx_fall) begin
+          next_state = STATE_START_BIT;
           baudgen_en = 1'b1;
           start_bit  = 1'b1;
         end
       end
-      START_BIT: begin
+      STATE_START_BIT: begin
         parity_bit_next = 1'b0;
         baudgen_en      = 1'b1;
         start_bit       = 1'b1;
         if (bit_done) begin
-          NS = DATA;
+          next_state = STATE_DATA;
         end
       end
-      DATA: begin
+      STATE_DATA: begin
         baudgen_en      = 1'b1;
-        parity_bit_next = parity_bit ^ reg_rx_sync[2];
+        parity_bit_next = parity_bit ^ rx_sync[2];
         case (cfg_bits_i)
-          2'b00: reg_data_next = {3'b000, reg_rx_sync[2], reg_data[4:1]};
-          2'b01: reg_data_next = {2'b00, reg_rx_sync[2], reg_data[5:1]};
-          2'b10: reg_data_next = {1'b0, reg_rx_sync[2], reg_data[6:1]};
-          2'b11: reg_data_next = {reg_rx_sync[2], reg_data[7:1]};
+          2'b00: shift_data_next = {3'b000, rx_sync[2], shift_data[4:1]};
+          2'b01: shift_data_next = {2'b00, rx_sync[2], shift_data[5:1]};
+          2'b10: shift_data_next = {1'b0, rx_sync[2], shift_data[6:1]};
+          2'b11: shift_data_next = {rx_sync[2], shift_data[7:1]};
         endcase
         if (bit_done) begin
-          sampleData = 1'b1;
-          if (reg_bit_count == s_target_bits) begin
-            reg_bit_count_next = 'h0;
-            NS                 = SAVE_DATA;
+          sample_data = 1'b1;
+          if (bit_count == target_bits) begin
+            bit_count_next = 'h0;
+            next_state     = STATE_SAVE_DATA;
           end else begin
-            reg_bit_count_next = reg_bit_count + 1;
+            bit_count_next = bit_count + 1;
           end
         end
       end
-      SAVE_DATA: begin
+      STATE_SAVE_DATA: begin
         baudgen_en = 1'b1;
         rx_valid_o = 1'b1;
         if (rx_ready_i) begin
           if (cfg_parity_en_i) begin
-            NS = PARITY;
+            next_state = STATE_PARITY;
           end else begin
-            NS = STOP_BIT;
+            next_state = STATE_STOP_BIT;
           end
         end
       end
-      PARITY: begin
+      STATE_PARITY: begin
         baudgen_en = 1'b1;
         if (bit_done) begin
-          if (parity_bit != reg_rx_sync[2]) begin
+          if (parity_bit != rx_sync[2]) begin
             set_error = 1'b1;
           end
-          NS = STOP_BIT;
+          next_state = STATE_STOP_BIT;
         end
       end
-      STOP_BIT: begin
+      STATE_STOP_BIT: begin
         baudgen_en = 1'b1;
         if (bit_done) begin
-          NS = IDLE;
+          next_state = STATE_IDLE;
         end
       end
       default: begin
-        NS = IDLE;
+        next_state = STATE_IDLE;
       end
     endcase
   end
 
-  always @(posedge clk_i or negedge rstn_i) begin
+  // Capture receive progress and the sampled payload on the rising clock edge.
+  always @(posedge clk_i or negedge rstn_i) begin : p_rx_registers
     if (rstn_i == 1'b0) begin
-      CS            <= IDLE;
-      reg_data      <= 8'hFF;
-      reg_bit_count <= 'h0;
+      current_state <= STATE_IDLE;
+      shift_data    <= 8'hFF;
+      bit_count     <= 'h0;
       parity_bit    <= 1'b0;
     end else begin
       if (bit_done) begin
         parity_bit <= parity_bit_next;
       end
-      if (sampleData) begin
-        reg_data <= reg_data_next;
+      if (sample_data) begin
+        shift_data <= shift_data_next;
       end
-      reg_bit_count <= reg_bit_count_next;
+      bit_count <= bit_count_next;
       if (cfg_en_i) begin
-        CS <= NS;
+        current_state <= next_state;
       end else begin
-        CS <= IDLE;
+        current_state <= STATE_IDLE;
       end
     end
   end
 
-  assign s_rx_fall = ~reg_rx_sync[1] & reg_rx_sync[2];
+  assign rx_fall = ~rx_sync[1] & rx_sync[2];
 
-  always @(posedge clk_i or negedge rstn_i) begin
+  // Sample the asynchronous serial input before edge detection.
+  always @(posedge clk_i or negedge rstn_i) begin : p_rx_synchronizer
     if (rstn_i == 1'b0) begin
-      reg_rx_sync <= 3'b111;
+      rx_sync <= 3'b111;
     end else begin
       if (cfg_en_i) begin
-        reg_rx_sync <= {reg_rx_sync[1:0], rx_i};
+        rx_sync <= {rx_sync[1:0], rx_i};
       end else begin
-        reg_rx_sync <= 3'b111;
+        rx_sync <= 3'b111;
       end
     end
   end
 
-  always @(posedge clk_i or negedge rstn_i) begin
+  // Count enabled clocks until the configured bit interval expires.
+  always @(posedge clk_i or negedge rstn_i) begin : p_baud_timer
     if (rstn_i == 1'b0) begin
       baud_cnt <= 'h0;
       bit_done <= 1'b0;
@@ -245,7 +263,8 @@ module peripheral_uart_rx (
     end
   end
 
-  always @(posedge clk_i or negedge rstn_i) begin
+  // Latch a parity fault until explicitly acknowledged.
+  always @(posedge clk_i or negedge rstn_i) begin : p_parity_error
     if (rstn_i == 1'b0) begin
       err_o <= 1'b0;
     end else begin
@@ -259,5 +278,5 @@ module peripheral_uart_rx (
     end
   end
 
-  assign rx_data_o = reg_data;
+  assign rx_data_o = shift_data;
 endmodule

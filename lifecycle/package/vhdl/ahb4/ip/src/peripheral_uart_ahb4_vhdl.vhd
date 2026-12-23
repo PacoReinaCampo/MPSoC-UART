@@ -40,57 +40,63 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
+  use ieee.std_logic_1164.all;
+
+-- Expose the AHB4 UART through the packaged IP port map.
 
 entity peripheral_uart_ahb4_vhdl is
   port (
     -- Common and peripheral signals
-    HRESETn                   : in  std_logic;
-    HCLK                      : in  std_logic;
-    rx_i                      : in  std_logic;
-    tx_o                      : out std_logic;
-    event_o                   : out std_logic;
+    hreset_n : in    std_logic;
+    hclk     : in    std_logic;
+    rx_i     : in    std_logic;
+    tx_o     : out   std_logic;
+    event_o  : out   std_logic;
 
     -- AHB4 slave interface
-    s_ahb4_haddr              : in  std_logic_vector(31 downto 0);
-    s_ahb4_hsel               : in  std_logic;
-    s_ahb4_hwdata             : in  std_logic_vector(31 downto 0);
-    s_ahb4_hrdata             : out std_logic_vector(31 downto 0);
-    s_ahb4_hwrite             : in  std_logic;
-    s_ahb4_hsize              : in  std_logic_vector(2 downto 0);
-    s_ahb4_hburst             : in  std_logic_vector(2 downto 0);
-    s_ahb4_hprot              : in  std_logic_vector(3 downto 0);
-    s_ahb4_htrans             : in  std_logic_vector(1 downto 0);
-    s_ahb4_hmastlock          : in  std_logic;
-    s_ahb4_hready             : in  std_logic;
-    s_ahb4_hreadyout          : out std_logic;
-    s_ahb4_hresp              : out std_logic
+    s_ahb4_haddr     : in    std_logic_vector(31 downto 0);
+    s_ahb4_hsel      : in    std_logic;
+    s_ahb4_hwdata    : in    std_logic_vector(31 downto 0);
+    s_ahb4_hrdata    : out   std_logic_vector(31 downto 0);
+    s_ahb4_hwrite    : in    std_logic;
+    s_ahb4_hsize     : in    std_logic_vector(2 downto 0);
+    s_ahb4_hburst    : in    std_logic_vector(2 downto 0);
+    s_ahb4_hprot     : in    std_logic_vector(3 downto 0);
+    s_ahb4_htrans    : in    std_logic_vector(1 downto 0);
+    s_ahb4_hmastlock : in    std_logic;
+    s_ahb4_hready    : in    std_logic;
+    s_ahb4_hreadyout : out   std_logic;
+    s_ahb4_hresp     : out   std_logic
   );
 end entity peripheral_uart_ahb4_vhdl;
 
+-- Map physical pins to the native core interface.
+
 architecture rtl of peripheral_uart_ahb4_vhdl is
+
 begin
 
+  -- Bind the packaged interface to the UART core.
   u_peripheral : entity work.peripheral_uart_ahb4
     port map (
-      HADDR                     => s_ahb4_haddr,
-      HRESETn                   => HRESETn,
-      HCLK                      => HCLK,
-      HSEL                      => s_ahb4_hsel,
-      HWDATA                    => s_ahb4_hwdata,
-      HRDATA                    => s_ahb4_hrdata,
-      HWRITE                    => s_ahb4_hwrite,
-      HSIZE                     => s_ahb4_hsize,
-      HBURST                    => s_ahb4_hburst,
-      HPROT                     => s_ahb4_hprot,
-      HTRANS                    => s_ahb4_htrans,
-      HMASTLOCK                 => s_ahb4_hmastlock,
-      HREADY                    => s_ahb4_hready,
-      HREADYOUT                 => s_ahb4_hreadyout,
-      HRESP                     => s_ahb4_hresp,
-      rx_i                      => rx_i,
-      tx_o                      => tx_o,
-      event_o                   => event_o
+      haddr     => s_ahb4_haddr,
+      hreset_n  => hreset_n,
+      hclk      => hclk,
+      hsel      => s_ahb4_hsel,
+      hwdata    => s_ahb4_hwdata,
+      hrdata    => s_ahb4_hrdata,
+      hwrite    => s_ahb4_hwrite,
+      hsize     => s_ahb4_hsize,
+      hburst    => s_ahb4_hburst,
+      hprot     => s_ahb4_hprot,
+      htrans    => s_ahb4_htrans,
+      hmastlock => s_ahb4_hmastlock,
+      hready    => s_ahb4_hready,
+      hreadyout => s_ahb4_hreadyout,
+      hresp     => s_ahb4_hresp,
+      rx_i      => rx_i,
+      tx_o      => tx_o,
+      event_o   => event_o
     );
 
 end architecture rtl;

@@ -38,27 +38,38 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Track writes to the register bank and compare observed reads with the predicted data.
 class peripheral_scoreboard;
+  // Comparison and error counters for the end-of-test checks.
   int compare_cnt;
   int errors;
-  logic [15:0] golden [0:3];
+  // Predicted contents after applying write strobes.
+  logic [15:0] golden[0:3];
+  // FIFO of observed transfers awaiting comparison.
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard);
+  // Bind the monitor mailbox and initialize the reference state.
+  function new(
+  // Observation mailbox shared with the scoreboard.
+               input mailbox#(peripheral_transaction) monitor_to_scoreboard);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
-    compare_cnt = 0;
-    errors      = 0;
+    compare_cnt                = 0;
+    errors                     = 0;
     for (int i = 0; i < 4; i++) golden[i] = '0;
   endfunction
 
+  // Check each observed transaction as it leaves the monitor mailbox.
   task run();
+    // Current transaction from the monitor.
     peripheral_transaction tr;
     forever begin
+      // Wait for the next transfer before updating the reference state.
       monitor_to_scoreboard.get(tr);
       begin
-        string msg;
-        bit selected;
-        logic [1:0] idx;
+        // Diagnostic text and address selection for this comparison.
+        string       msg;
+        bit          selected;
+        logic  [1:0] idx;
         selected = (tr.addr[BB_ADDR_WIDTH-1:2] == BB_BASE_ADDR[14:3]);
         idx      = tr.addr[1:0];
         if (tr.is_write) begin
@@ -68,10 +79,11 @@ class peripheral_scoreboard;
             $fatal(1, "%s", msg);
           end
           if (selected) begin
-            if (tr.strb[0]) golden[idx][ 7:0] = tr.wdata[ 7:0];
+            if (tr.strb[0]) golden[idx][7:0] = tr.wdata[7:0];
             if (tr.strb[1]) golden[idx][15:8] = tr.wdata[15:8];
           end
         end else begin
+          // Unselected registers contribute zero to the shared data bus.
           logic [15:0] exp_val;
           exp_val = selected ? golden[idx] : 16'h0000;
           if (tr.rdata !== exp_val) begin

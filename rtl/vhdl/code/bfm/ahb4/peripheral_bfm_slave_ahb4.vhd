@@ -40,36 +40,43 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- AHB4 slave interface declaration for bus modeling.
 
 entity peripheral_bfm_slave_ahb4 is
   generic (
+    -- Bus widths used for address, data and control fields.
     HADDR_SIZE : integer := 32;
     HDATA_SIZE : integer := 32
-    );
+  );
   port (
     -- Global Signals
-    HCLK    : in std_logic;
-    HRESETn : in std_logic;
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
 
     -- AHB-Lite Slave Interface
-    HSEL      : in  std_logic;
-    HADDR     : in  std_logic_vector(HADDR_SIZE-1 downto 0);
-    HWDATA    : in  std_logic_vector(HDATA_SIZE-1 downto 0);
-    HRDATA    : out std_logic_vector(HDATA_SIZE-1 downto 0);
-    HWRITE    : in  std_logic;
-    HSIZE     : in  std_logic_vector(2 downto 0);
-    HBURST    : in  std_logic_vector(2 downto 0);
-    HPROT     : in  std_logic_vector(3 downto 0);
-    HTRANS    : in  std_logic_vector(1 downto 0);
-    HMASTLOCK : in  std_logic;
-    HREADYOUT : out std_logic;
-    HREADY    : in  std_logic;
-    HRESP     : out std_logic
-    );
-end peripheral_bfm_slave_ahb4;
+    hsel      : in    std_logic;
+    haddr     : in    std_logic_vector(HADDR_SIZE - 1 downto 0);
+    hwdata    : in    std_logic_vector(HDATA_SIZE - 1 downto 0);
+    hrdata    : out   std_logic_vector(HDATA_SIZE - 1 downto 0);
+    hwrite    : in    std_logic;
+    hsize     : in    std_logic_vector(2 downto 0);
+    hburst    : in    std_logic_vector(2 downto 0);
+    hprot     : in    std_logic_vector(3 downto 0);
+    htrans    : in    std_logic_vector(1 downto 0);
+    hmastlock : in    std_logic;
+    hreadyout : out   std_logic;
+    hready    : in    std_logic;
+    hresp     : out   std_logic
+  );
+end entity peripheral_bfm_slave_ahb4;
+
+-- Interface stub with no bus drivers.
 
 architecture rtl of peripheral_bfm_slave_ahb4 is
+
 begin
-end rtl;
+
+end architecture rtl;

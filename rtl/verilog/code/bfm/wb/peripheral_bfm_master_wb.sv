@@ -38,13 +38,15 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the WB master port contract without driving transactions.
 module peripheral_bfm_master_wb #(
+  // Address and data widths for the bus interface.
   parameter AW = 32,
   parameter DW = 32
 ) (
   // Global Signals
-  input  logic            wb_clk_i,
-  input  logic            wb_rst_i,
+  input logic wb_clk_i,
+  input logic wb_rst_i,
 
   // WishBone Master Interface
   output logic [  AW-1:0] wb_adr_o,

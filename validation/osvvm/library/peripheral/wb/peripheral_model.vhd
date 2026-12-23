@@ -40,63 +40,107 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-library osvvm;
-use osvvm.CoveragePkg.all;
-use work.peripheral_wb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
+library osvvm;
+  use osvvm.CoveragePkg.all;
+  use work.peripheral_wb_pkg.all;
+
+-- Reference definitions for the Wishbone UART checks.
 package peripheral_osvvm_model_pkg is
 
+  -- Indices of required coverage bins.
   constant COV_BIN_CONFIG      : natural := 0;
   constant COV_BIN_REG_RW      : natural := 1;
   constant COV_BIN_TX_LOOPBACK : natural := 2;
   constant COV_BIN_RX_VERIFY   : natural := 3;
 
+  -- Coverage records indexed by scenario.
+
   subtype bus_cov_bins_t is CovBinType(0 to 3);
 
+  -- Initialize a counting bin for each required scenario.
+
   function init_bus_cov return bus_cov_bins_t;
-  procedure mark_bus_bin(
+  -- Count a completed scenario.
+
+  procedure mark_bus_bin (
+    -- Per-scenario coverage counts.
     variable bins : inout bus_cov_bins_t;
-    constant idx  : in natural
+    -- Index of the bin to increment.
+    constant IDX : in natural
   );
-  function all_bus_bins_covered(bins : bus_cov_bins_t) return boolean;
+  -- Check that every required scenario reached its minimum count.
+
+  function all_bus_bins_covered (
+    -- Counts and thresholds for each scenario.
+    bins : bus_cov_bins_t
+  ) return boolean;
 
 end package peripheral_osvvm_model_pkg;
 
+-- Implement the shared Wishbone verification routines.
+
 package body peripheral_osvvm_model_pkg is
 
-  function init_bus_cov return bus_cov_bins_t is
-    variable res : bus_cov_bins_t;
-  begin
-    for i in res'range loop
-      res(i) := (
-        BinVal  => (1 => (i, i)),
-        Action  => COV_COUNT,
-        Count   => 0,
-        AtLeast => 1,
-        Weight  => 1
-      );
-    end loop;
-    return res;
-  end function;
+  -- Initialize a counting bin for each required scenario.
 
-  procedure mark_bus_bin(
+  function init_bus_cov return bus_cov_bins_t is
+
+    -- Per-scenario coverage counts.
+    variable res : bus_cov_bins_t;
+
+  begin
+
+    for i in res'range loop
+
+      res(i) := (
+                  BinVal  => (1 => (i, i)),
+                  Action  => COV_COUNT,
+                  Count   => 0,
+                  AtLeast => 1,
+                  Weight  => 1
+                );
+
+    end loop;
+
+    return res;
+
+  end function init_bus_cov;
+
+  -- Count a completed scenario.
+
+  procedure mark_bus_bin (
+    -- Per-scenario coverage counts.
     variable bins : inout bus_cov_bins_t;
-    constant idx  : in natural
+    -- Index of the bin to increment.
+    constant IDX : in natural
   ) is
   begin
-    bins(idx).Count := bins(idx).Count + 1;
-  end procedure;
 
-  function all_bus_bins_covered(bins : bus_cov_bins_t) return boolean is
+    bins(IDX).Count := bins(IDX).Count + 1;
+
+  end procedure mark_bus_bin;
+
+  -- Check that every required scenario reached its minimum count.
+
+  function all_bus_bins_covered (
+    -- Counts and thresholds for each scenario.
+    bins : bus_cov_bins_t
+  ) return boolean is
   begin
+
     for i in bins'range loop
+
       if bins(i).Count < bins(i).AtLeast then
         return false;
       end if;
+
     end loop;
+
     return true;
-  end function;
+
+  end function all_bus_bins_covered;
 
 end package body peripheral_osvvm_model_pkg;

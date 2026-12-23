@@ -40,12 +40,15 @@
 //   Igor Mohor <igorm@opencores.org>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Queue bytes between Wishbone writes and the transmit shift register.
 module peripheral_uart_tfifo_wb #(
+  // Data, address and count widths for the FIFO.
   parameter FIFO_WIDTH     = 8,
   parameter FIFO_DEPTH     = 16,
   parameter FIFO_POINTER_W = 4,
   parameter FIFO_COUNTER_W = 5
 ) (
+  // Clock and associated data and control pins.
   input                  clk,
   input                  wb_rst_i,
   input                  push,
@@ -54,6 +57,7 @@ module peripheral_uart_tfifo_wb #(
   input                  fifo_reset,
   input                  reset_status,
 
+  // FIFO read data, occupancy and error status.
   output     [    FIFO_WIDTH-1:0] data_out,
   output reg                      overrun,
   output reg [FIFO_COUNTER_W-1:0] count
@@ -64,9 +68,10 @@ module peripheral_uart_tfifo_wb #(
   //////////////////////////////////////////////////////////////////////////////
 
   // FIFO pointers
-  reg  [FIFO_POINTER_W-1:0] top;
-  reg  [FIFO_POINTER_W-1:0] bottom;
+  reg [FIFO_POINTER_W-1:0] top;
+  reg [FIFO_POINTER_W-1:0] bottom;
 
+  // Next write address modulo the FIFO pointer width.
   wire [FIFO_POINTER_W-1:0] top_plus_1;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -75,11 +80,12 @@ module peripheral_uart_tfifo_wb #(
 
   assign top_plus_1 = top + 4'd1;
 
+  // Store payload bytes independently of FIFO control.
   peripheral_raminfr_wb #(
     .ADDR_WIDTH(FIFO_POINTER_W),
     .DATA_WIDTH(FIFO_WIDTH),
     .DEPTH     (FIFO_DEPTH)
-  ) raminfr_wb (
+  ) u_raminfr_wb (
     .clk (clk),
     .we  (push),
     .a   (top),
@@ -88,7 +94,8 @@ module peripheral_uart_tfifo_wb #(
     .dpo (data_out)
   );
 
-  always @(posedge clk or posedge wb_rst_i) begin  // synchronous FIFO
+  // Update FIFO addresses and occupancy for pushes and pops.
+  always @(posedge clk or posedge wb_rst_i) begin : p_fifo_pointers  // synchronous FIFO
     if (wb_rst_i) begin
       top    <= 0;
       bottom <= 0;
@@ -121,7 +128,8 @@ module peripheral_uart_tfifo_wb #(
     end
   end  // always
 
-  always @(posedge clk or posedge wb_rst_i) begin  // synchronous FIFO
+  // Record overflow until reset or status acknowledgement.
+  always @(posedge clk or posedge wb_rst_i) begin : p_overrun  // synchronous FIFO
     if (wb_rst_i) begin
       overrun <= 1'b0;
     end else if (fifo_reset | reset_status) begin

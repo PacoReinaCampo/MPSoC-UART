@@ -38,11 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the BB master port contract without driving transactions.
 module peripheral_bfm_master_bb (
   // Global Signals
-  input  logic        mclk,
-  input  logic        puc_rst,
-  output logic        smclk_en,
+  input  logic mclk,
+  input  logic puc_rst,
+  output logic smclk_en,
 
   // BackBone Master Interface
   output logic [13:0] per_addr,

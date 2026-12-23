@@ -38,6 +38,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Load the AHB4 interface and test components in dependency order.
 import peripheral_ahb4_pkg::*;
 
 `include "peripheral_interface.sv"

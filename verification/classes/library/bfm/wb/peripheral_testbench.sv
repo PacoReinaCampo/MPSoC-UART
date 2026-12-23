@@ -42,33 +42,42 @@
 
 import peripheral_wb_pkg::*;
 
+// Connect the Wishbone memory model to the class-based test harness.
 module peripheral_testbench;
+  // Two-state clock starts low.
   bit wb_clk_i;
 
-  always #5 wb_clk_i = ~wb_clk_i;
+  // Toggle the clock every five simulation time units.
+  always begin : p_clock
+    #5 wb_clk_i = ~wb_clk_i;
+  end
 
-  peripheral_design_if vif (wb_clk_i);
+  // Share the test clock and transaction signals with the test components.
+  peripheral_design_if u_bus (wb_clk_i);
 
-  peripheral_design dut (
-    .wb_clk_i(vif.wb_clk_i),
-    .wb_rst_i(vif.wb_rst_i),
-    .wb_adr_i(vif.wb_adr_i),
-    .wb_dat_i(vif.wb_dat_i),
-    .wb_sel_i(vif.wb_sel_i),
-    .wb_we_i (vif.wb_we_i),
-    .wb_cyc_i(vif.wb_cyc_i),
-    .wb_stb_i(vif.wb_stb_i),
-    .wb_cti_i(vif.wb_cti_i),
-    .wb_bte_i(vif.wb_bte_i),
-    .wb_dat_o(vif.wb_dat_o),
-    .wb_ack_o(vif.wb_ack_o),
-    .wb_err_o(vif.wb_err_o),
-    .wb_rty_o(vif.wb_rty_o)
+  // Connect the memory model to the Wishbone interface.
+  peripheral_design u_dut (
+    .wb_clk_i(u_bus.wb_clk_i),
+    .wb_rst_i(u_bus.wb_rst_i),
+    .wb_adr_i(u_bus.wb_adr_i),
+    .wb_dat_i(u_bus.wb_dat_i),
+    .wb_sel_i(u_bus.wb_sel_i),
+    .wb_we_i (u_bus.wb_we_i),
+    .wb_cyc_i(u_bus.wb_cyc_i),
+    .wb_stb_i(u_bus.wb_stb_i),
+    .wb_cti_i(u_bus.wb_cti_i),
+    .wb_bte_i(u_bus.wb_bte_i),
+    .wb_dat_o(u_bus.wb_dat_o),
+    .wb_ack_o(u_bus.wb_ack_o),
+    .wb_err_o(u_bus.wb_err_o),
+    .wb_rty_o(u_bus.wb_rty_o)
   );
 
-  peripheral_test t1 (vif);
+  // Start the class-based test with the shared interface.
+  peripheral_test u_test (u_bus);
 
-  initial begin
+  // Capture the complete testbench hierarchy for waveform analysis.
+  initial begin : p_trace
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
   end

@@ -40,62 +40,76 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_tl_pkg.all;
 
-use work.vhdl_pkg.all;
-use work.peripheral_tl_pkg.all;
+-- Ready and valid FIFO for buffered UART transfers.
 
 entity peripheral_uart_fifo is
   generic (
+    -- Payload width and FIFO storage dimensions.
     DATA_WIDTH       : integer := 32;
     BUFFER_DEPTH     : integer := 2;
     LOG_BUFFER_DEPTH : integer := 4
-    );
+  );
   port (
-    clk_i  : in std_logic;
-    rstn_i : in std_logic;
+    -- Clock, reset and transfer signals.
+    clk_i  : in    std_logic;
+    rstn_i : in    std_logic;
 
-    clr_i : in std_logic;
+    -- Synchronous FIFO clear.
+    clr_i : in    std_logic;
 
-    elements_o : out std_logic_vector(LOG_BUFFER_DEPTH downto 0);
+    -- Number of entries currently stored.
+    elements_o : out   std_logic_vector(LOG_BUFFER_DEPTH downto 0);
 
-    data_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    valid_o : out std_logic;
-    ready_i : in  std_logic;
+    -- Read data and output handshake.
+    data_o  : out   std_logic_vector(DATA_WIDTH - 1 downto 0);
+    valid_o : out   std_logic;
+    ready_i : in    std_logic;
 
-    valid_i : in  std_logic;
-    data_i  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    ready_o : out std_logic
-    );
-end peripheral_uart_fifo;
+    -- Input handshake and data path.
+    valid_i : in    std_logic;
+    data_i  : in    std_logic_vector(DATA_WIDTH - 1 downto 0);
+    ready_o : out   std_logic
+  );
+end entity peripheral_uart_fifo;
+
+-- Track accepted reads and writes with circular pointers and an occupancy count.
 
 architecture rtl of peripheral_uart_fifo is
+
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
 
   -- Internal data structures
-  signal pointer_in  : std_logic_vector(LOG_BUFFER_DEPTH-1 downto 0);  -- location to which we last wrote
-  signal pointer_out : std_logic_vector(LOG_BUFFER_DEPTH-1 downto 0);  -- location from which we last sent
-  signal elements    : std_logic_vector(LOG_BUFFER_DEPTH downto 0);  -- number of elements in the buffer
-  signal buffered    : std_logic_matrix(BUFFER_DEPTH-1 downto 0)(DATA_WIDTH-1 downto 0);
+  signal pointer_in  : std_logic_vector(LOG_BUFFER_DEPTH - 1 downto 0); -- location to which we last wrote
+  signal pointer_out : std_logic_vector(LOG_BUFFER_DEPTH - 1 downto 0); -- location from which we last sent
+  signal elements    : std_logic_vector(LOG_BUFFER_DEPTH downto 0);     -- number of elements in the buffer
+  signal buffered    : std_logic_matrix_t(BUFFER_DEPTH - 1 downto 0)(DATA_WIDTH - 1 downto 0);
 
-  signal full     : std_logic;
-  signal valid_s  : std_logic;
+  -- Block writes when full and advertise available data.
+  signal full    : std_logic;
+  signal valid_s : std_logic;
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  full       <= to_stdlogic(unsigned(elements) = to_unsigned(BUFFER_DEPTH, LOG_BUFFER_DEPTH+1));
-  valid_s    <= to_stdlogic(unsigned(elements) /= to_unsigned(0, LOG_BUFFER_DEPTH+1));
+  full       <= to_stdlogic(unsigned(elements) = to_unsigned(BUFFER_DEPTH, LOG_BUFFER_DEPTH + 1));
+  valid_s    <= to_stdlogic(unsigned(elements) /= to_unsigned(0, LOG_BUFFER_DEPTH + 1));
   elements_o <= elements;
 
-  processing_0 : process (clk_i, rstn_i)
+  -- Only unpaired pushes or pops change the occupancy.
+  p_occupancy : process (clk_i, rstn_i)
   begin
+
     if (rstn_i = '0') then
       elements <= (others => '0');
     elsif (rising_edge(clk_i)) then
@@ -106,31 +120,41 @@ begin
       -- ------------------
       -- One out, none in
       elsif (ready_i = '1' and valid_s = '1' and (valid_i = '0' or full = '1')) then
-        elements <= std_logic_vector(unsigned(elements)-to_unsigned(1, LOG_BUFFER_DEPTH+1));
+        elements <= std_logic_vector(unsigned(elements) - to_unsigned(1, LOG_BUFFER_DEPTH + 1));
       -- None out, one in
       elsif ((valid_s = '0' or ready_i = '0') and valid_i = '1' and full = '0') then
-        elements <= std_logic_vector(unsigned(elements)+to_unsigned(1, LOG_BUFFER_DEPTH+1));
+        elements <= std_logic_vector(unsigned(elements) + to_unsigned(1, LOG_BUFFER_DEPTH + 1));
       end if;
     end if;
-  end process;
+
+  end process p_occupancy;
+
   -- Else, either one out and one in, or none out and none in - stays unchanged
 
-  processing_1 : process (clk_i, rstn_i)
+  p_write_memory : process (clk_i, rstn_i)
   begin
+
     if (rstn_i = '0') then
+
       for i in 0 to BUFFER_DEPTH - 1 loop
+
         buffered(i) <= (others => '0');
+
       end loop;
+
     elsif (rising_edge(clk_i)) then
       -- Update the memory
       if (valid_i = '1' and full = '0') then
         buffered(to_integer(unsigned(pointer_in))) <= data_i;
       end if;
     end if;
-  end process;
 
-  processing_2 : process (clk_i, rstn_i)
+  end process p_write_memory;
+
+  -- Advance accepted transfers and wrap at the configured depth.
+  p_pointers : process (clk_i, rstn_i)
   begin
+
     if (rstn_i = '0') then
       pointer_out <= (others => '0');
       pointer_in  <= (others => '0');
@@ -144,10 +168,10 @@ begin
         -- ------------------------------------
         -- We have some input, increase by 1 the input pointer
         if (valid_i = '1' and full = '0') then
-          if (unsigned(pointer_in) = to_unsigned(BUFFER_DEPTH-1, LOG_BUFFER_DEPTH)) then
+          if (unsigned(pointer_in) = to_unsigned(BUFFER_DEPTH - 1, LOG_BUFFER_DEPTH)) then
             pointer_in <= (others => '0');
           else
-            pointer_in <= std_logic_vector(unsigned(pointer_in)+to_unsigned(1, LOG_BUFFER_DEPTH));
+            pointer_in <= std_logic_vector(unsigned(pointer_in) + to_unsigned(1, LOG_BUFFER_DEPTH));
           end if;
         end if;
         -- Else we don't have any input, the input pointer stays the same
@@ -157,20 +181,22 @@ begin
         -- -------------------------------------
         -- We had pushed one flit out, we can try to go for the next one
         if (ready_i = '1' and valid_s = '1') then
-          if (unsigned(pointer_out) = to_unsigned(BUFFER_DEPTH-1, LOG_BUFFER_DEPTH)) then
+          if (unsigned(pointer_out) = to_unsigned(BUFFER_DEPTH - 1, LOG_BUFFER_DEPTH)) then
             pointer_out <= (others => '0');
           else
-            pointer_out <= std_logic_vector(unsigned(pointer_out)+to_unsigned(1, LOG_BUFFER_DEPTH));
+            pointer_out <= std_logic_vector(unsigned(pointer_out) + to_unsigned(1, LOG_BUFFER_DEPTH));
           end if;
         end if;
-        -- Else stay on the same output location
+      -- Else stay on the same output location
       end if;
     end if;
-  end process;
+
+  end process p_pointers;
 
   -- Update output ports
   data_o  <= buffered(to_integer(unsigned(pointer_out)));
   valid_o <= valid_s;
 
   ready_o <= not full;
-end rtl;
+
+end architecture rtl;

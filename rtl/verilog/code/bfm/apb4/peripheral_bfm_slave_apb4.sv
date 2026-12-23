@@ -38,22 +38,24 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the APB4 slave port contract without driving transactions.
 module peripheral_bfm_slave_apb4 #(
+  // APB address and data widths in bits.
   parameter APB_ADDR_WIDTH = 12,
   parameter APB_DATA_WIDTH = 32
 ) (
   // Global Signals
-  input  logic                      PCLK,
-  input  logic                      PRESETn,
+  input logic pclk,
+  input logic preset_n,
 
   // APB4 Slave Interface
-  input  logic [APB_ADDR_WIDTH-1:0] PADDR,
-  input  logic [APB_DATA_WIDTH-1:0] PWDATA,
-  input  logic                      PWRITE,
-  input  logic                      PSEL,
-  input  logic                      PENABLE,
-  output logic [APB_DATA_WIDTH-1:0] PRDATA,
-  output logic                      PREADY,
-  output logic                      PSLVERR
+  input  logic [APB_ADDR_WIDTH-1:0] paddr,
+  input  logic [APB_DATA_WIDTH-1:0] pwdata,
+  input  logic                      pwrite,
+  input  logic                      psel,
+  input  logic                      penable,
+  output logic [APB_DATA_WIDTH-1:0] prdata,
+  output logic                      pready,
+  output logic                      pslverr
 );
 endmodule  // peripheral_bfm_slave_apb4

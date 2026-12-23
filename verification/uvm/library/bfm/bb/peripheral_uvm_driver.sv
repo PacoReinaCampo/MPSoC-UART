@@ -38,21 +38,33 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Translate transaction fields into Backbone bus transfers.
 class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
   `uvm_component_utils(peripheral_uvm_driver)
+  // Virtual interface bound to the simulated bus.
   virtual peripheral_design_if vif;
 
-  function new(string name = "peripheral_uvm_driver", uvm_component parent = null);
+  // Pass the instance name and parent to the UVM component hierarchy.
+  function new(input string name = "peripheral_uvm_driver",  // Factory instance name.
+               input uvm_component parent = null  // Parent component.
+                 );
     super.new(name, parent);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Retrieve the virtual interface from the configuration database.
+  function void build_phase(
+  // UVM phase supplied by the scheduler.
+                            input uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
-  task run_phase(uvm_phase phase);
+  // Drive each sequence item before acknowledging completion.
+  task run_phase(
+  // UVM phase supplied by the scheduler.
+                 input uvm_phase phase);
+    // Request currently driven on the bus.
     peripheral_uvm_sequence_item tr;
     forever begin
       seq_item_port.get_next_item(tr);
@@ -63,8 +75,8 @@ class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
       vif.per_we   = tr.is_write ? tr.strb : 2'b00;
       @(posedge vif.mclk);
       @(negedge vif.mclk);
-      vif.per_en   = 1'b0;
-      vif.per_we   = 2'b00;
+      vif.per_en = 1'b0;
+      vif.per_we = 2'b00;
       seq_item_port.item_done();
     end
   endtask

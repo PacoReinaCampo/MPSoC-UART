@@ -41,9 +41,18 @@
 
 import peripheral_bb_pkg::*;
 
+// Drive Backbone transactions and check responses from the UART.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic mclk
 );
+  // peripheral_uart_bb base address is 15'h0080 -> word base 14'h0040
+  localparam [13:0] UART_BASE_WORD = 14'h0040;
+  localparam [13:0] REG_CTRL_STATUS = UART_BASE_WORD + 14'd0;
+  localparam [13:0] REG_BAUD = UART_BASE_WORD + 14'd1;
+  localparam [13:0] REG_DATA_TX_RX = UART_BASE_WORD + 14'd2;
+
+  // Reset, word address, write strobes and register data.
   logic                     puc_rst;
   logic [BB_ADDR_WIDTH-1:0] per_addr;
   logic [BB_DATA_WIDTH-1:0] per_din;
@@ -51,12 +60,7 @@ interface peripheral_design_if (
   logic [  BB_WE_WIDTH-1:0] per_we;
   logic [BB_DATA_WIDTH-1:0] per_dout;
 
-  // peripheral_uart_bb base address is 15'h0080 -> word base 14'h0040
-  localparam [13:0] UART_BASE_WORD  = 14'h0040;
-  localparam [13:0] REG_CTRL_STATUS = UART_BASE_WORD + 14'd0;
-  localparam [13:0] REG_BAUD        = UART_BASE_WORD + 14'd1;
-  localparam [13:0] REG_DATA_TX_RX  = UART_BASE_WORD + 14'd2;
-
+  // Initialize the bus and release reset on a falling clock edge.
   task automatic reset_bus;
     puc_rst  = 1'b1;
     per_addr = '0;
@@ -68,11 +72,11 @@ interface peripheral_design_if (
     repeat (2) @(negedge mclk);
   endtask
 
-  task automatic write_reg(
-    input logic [BB_ADDR_WIDTH-1:0] address,
-    input logic [BB_DATA_WIDTH-1:0] value,
-    input logic [  BB_WE_WIDTH-1:0] we
-  );
+  // Write the selected byte lanes of a 16-bit register.
+  task automatic write_reg(input logic [BB_ADDR_WIDTH-1:0] address,  // Target address.
+                           input logic [BB_DATA_WIDTH-1:0] value,  // Write payload.
+                           input logic [BB_WE_WIDTH-1:0] we  // Byte write enables.
+                             );
     @(negedge mclk);
     per_addr = address;
     per_din  = value;
@@ -84,10 +88,10 @@ interface peripheral_design_if (
     per_we = 2'b00;
   endtask
 
-  task automatic read_word(
-    input  logic [BB_ADDR_WIDTH-1:0] address,
-    output logic [BB_DATA_WIDTH-1:0] data_out
-  );
+  // Sample the selected register after the decode delay.
+  task automatic read_word(input logic [BB_ADDR_WIDTH-1:0] address,  // Target address.
+                           output logic [BB_DATA_WIDTH-1:0] data_out  // Sampled readback.
+                             );
     @(negedge mclk);
     per_addr = address;
     per_din  = 16'h0000;
@@ -100,17 +104,21 @@ interface peripheral_design_if (
     per_en = 1'b0;
   endtask
 
-  task automatic read_check(
-    input logic [BB_ADDR_WIDTH-1:0] address,
-    input logic [BB_DATA_WIDTH-1:0] expected
-  );
+  // Compare register readback with the expected value.
+  task automatic read_check(input logic [BB_ADDR_WIDTH-1:0] address,  // Target address.
+                            input logic [BB_DATA_WIDTH-1:0] expected  // Expected readback.
+                              );
+    // Readback value used for the comparison.
     logic [BB_DATA_WIDTH-1:0] rval;
     read_word(address, rval);
-    if (rval !== expected)
-      $fatal(1, "BB UART read at %h returned %h, expected %h", address, rval, expected);
+    if (rval !== expected) $fatal(1, "BB UART read at %h returned %h, expected %h", address, rval, expected);
   endtask
 
-  task automatic loopback_byte(input logic [7:0] tx_byte);
+  // Transmit a byte, poll for receive completion and check the returned data.
+  task automatic loopback_byte(
+  // Byte expected on the receive path.
+                               input logic [7:0] tx_byte);
+    // Status and data samples for bounded receive polling.
     logic [15:0] stat_val;
     logic [15:0] data_val;
     int          polls;
@@ -127,11 +135,12 @@ interface peripheral_design_if (
     end
     if (!got_rx) $fatal(1, "BB UART RX timeout waiting for byte %h", tx_byte);
     read_word(REG_DATA_TX_RX, data_val);
-    if (data_val[15:8] !== tx_byte)
-      $fatal(1, "BB UART loopback mismatch: got %h expected %h", data_val[15:8], tx_byte);
+    if (data_val[15:8] !== tx_byte) $fatal(1, "BB UART loopback mismatch: got %h expected %h", data_val[15:8], tx_byte);
   endtask
 
+  // Reset the bus and exercise the UART registers and serial loopback.
   task automatic run;
+    // Start each directed sequence from idle bus signals.
     reset_bus();
     // Configure baudrate = 2 (both bytes) and verify readback
     write_reg(REG_BAUD, 16'h0002, 2'b11);

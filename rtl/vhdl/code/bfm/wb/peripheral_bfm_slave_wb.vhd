@@ -40,35 +40,42 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Wishbone slave interface declaration for bus modeling.
 
 entity peripheral_bfm_slave_wb is
   generic (
+    -- Memory addressing and storage capacity.
     AW : integer := 32;
     DW : integer := 32
-    );
+  );
   port (
     -- Global Signals
-    wb_clk_i : in std_logic;
-    wb_rst_i : in std_logic;
+    wb_clk_i : in    std_logic;
+    wb_rst_i : in    std_logic;
 
     -- WishBone Slave Interface
-    wb_adr_i : in  std_logic_vector(AW-1 downto 0);
-    wb_dat_i : in  std_logic_vector(DW-1 downto 0);
-    wb_sel_i : in  std_logic_vector((DW/8)-1 downto 0);
-    wb_we_i  : in  std_logic;
-    wb_cyc_i : in  std_logic;
-    wb_stb_i : in  std_logic;
-    wb_cti_i : in  std_logic_vector(2 downto 0);
-    wb_bte_i : in  std_logic_vector(1 downto 0);
-    wb_dat_o : out std_logic_vector(DW-1 downto 0);
-    wb_ack_o : out std_logic;
-    wb_err_o : out std_logic;
-    wb_rty_o : out std_logic
-    );
-end peripheral_bfm_slave_wb;
+    wb_adr_i : in    std_logic_vector(AW - 1 downto 0);
+    wb_dat_i : in    std_logic_vector(DW - 1 downto 0);
+    wb_sel_i : in    std_logic_vector((DW / 8) - 1 downto 0);
+    wb_we_i  : in    std_logic;
+    wb_cyc_i : in    std_logic;
+    wb_stb_i : in    std_logic;
+    wb_cti_i : in    std_logic_vector(2 downto 0);
+    wb_bte_i : in    std_logic_vector(1 downto 0);
+    wb_dat_o : out   std_logic_vector(DW - 1 downto 0);
+    wb_ack_o : out   std_logic;
+    wb_err_o : out   std_logic;
+    wb_rty_o : out   std_logic
+  );
+end entity peripheral_bfm_slave_wb;
+
+-- Interface stub with no bus drivers.
 
 architecture rtl of peripheral_bfm_slave_wb is
+
 begin
-end rtl;
+
+end architecture rtl;

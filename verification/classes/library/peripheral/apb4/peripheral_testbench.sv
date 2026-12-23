@@ -42,31 +42,40 @@
 
 import peripheral_apb4_pkg::*;
 
+// Connect the APB4 UART to the class-based test harness.
 module peripheral_testbench;
+  // Two-state clock starts low.
   bit pclk;
 
-  always #5 pclk = ~pclk;
+  // Toggle the clock every five simulation time units.
+  always begin : p_clock
+    #5 pclk = ~pclk;
+  end
 
-  peripheral_design_if vif (pclk);
+  // Share the test clock and transaction signals with the test components.
+  peripheral_design_if u_bus (pclk);
 
-  peripheral_design dut (
-    .pclk   (vif.pclk),
-    .presetn(vif.presetn),
-    .paddr  (vif.paddr),
-    .pprot  (vif.pprot),
-    .psel   (vif.psel),
-    .penable(vif.penable),
-    .pwrite (vif.pwrite),
-    .pwdata (vif.pwdata),
-    .pstrb  (vif.pstrb),
-    .pready (vif.pready),
-    .prdata (vif.prdata),
-    .pslverr(vif.pslverr)
+  // Connect the UART to the APB4 interface.
+  peripheral_design u_dut (
+    .pclk   (u_bus.pclk),
+    .presetn(u_bus.presetn),
+    .paddr  (u_bus.paddr),
+    .pprot  (u_bus.pprot),
+    .psel   (u_bus.psel),
+    .penable(u_bus.penable),
+    .pwrite (u_bus.pwrite),
+    .pwdata (u_bus.pwdata),
+    .pstrb  (u_bus.pstrb),
+    .pready (u_bus.pready),
+    .prdata (u_bus.prdata),
+    .pslverr(u_bus.pslverr)
   );
 
-  peripheral_test t1 (vif);
+  // Start the class-based test with the shared interface.
+  peripheral_test u_test (u_bus);
 
-  initial begin
+  // Capture the complete testbench hierarchy for waveform analysis.
+  initial begin : p_trace
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
   end

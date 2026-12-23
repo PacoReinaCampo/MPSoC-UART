@@ -41,46 +41,58 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_wb_pkg.all;
 
-use work.vhdl_pkg.all;
-use work.peripheral_wb_pkg.all;
+-- Inferred storage for the Wishbone UART buffers.
 
 entity peripheral_raminfr_wb is
   generic (
+    -- Memory addressing and storage capacity.
     ADDR_WIDTH : integer := 4;
     DATA_WIDTH : integer := 8;
     DEPTH      : integer := 16
-    );
+  );
   port (
-    clk  : in  std_logic;
-    we   : in  std_logic;
-    a    : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    dpra : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    di   : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    dpo  : out std_logic_vector(DATA_WIDTH-1 downto 0)
-    );
-end peripheral_raminfr_wb;
+    -- Wishbone clock, reset and bus signals.
+    clk  : in    std_logic;
+    we   : in    std_logic;
+    a    : in    std_logic_vector(ADDR_WIDTH - 1 downto 0);
+    dpra : in    std_logic_vector(ADDR_WIDTH - 1 downto 0);
+    di   : in    std_logic_vector(DATA_WIDTH - 1 downto 0);
+    dpo  : out   std_logic_vector(DATA_WIDTH - 1 downto 0)
+  );
+end entity peripheral_raminfr_wb;
+
+-- Address the memory array from the FIFO pointers.
 
 architecture rtl of peripheral_raminfr_wb is
+
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal ram : std_logic_matrix(DEPTH-1 downto 0)(DATA_WIDTH-1 downto 0);
+  -- Storage indexed by the decoded word address.
+  signal ram : std_logic_matrix_t(DEPTH - 1 downto 0)(DATA_WIDTH - 1 downto 0);
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  processing_0 : process (clk)
+  -- Perform clocked memory accesses.
+  p_memory_access : process (clk)
   begin
+
     if (rising_edge(clk)) then
       if (we = '1') then
         ram(to_integer(unsigned(a))) <= di;
       end if;
     end if;
-  end process;
+
+  end process p_memory_access;
 
   dpo <= ram(to_integer(unsigned(dpra)));
-end rtl;
+
+end architecture rtl;

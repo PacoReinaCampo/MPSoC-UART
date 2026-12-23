@@ -39,33 +39,44 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Sequence APB4 writes and readbacks through the UVM sequencer.
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
   `uvm_object_utils(peripheral_uvm_sequence)
+  // Write and read pair count for stimulus generation.
   int count = 8;
 
-  function new(string name = "peripheral_uvm_sequence");
+  // Initialize the UVM object with its factory name.
+  function new(
+  // Object name used by the factory.
+               input string name = "peripheral_uvm_sequence");
     super.new(name);
   endfunction
 
-  task send_wr_rd(input logic [31:0] a, input logic [31:0] d);
-    peripheral_uvm_sequence_item wr_item, rd_item;
+  // Issue a write followed by a read at the same address.
+  task send_wr_rd(input logic [31:0] address,  // Target address.
+                  input logic [31:0] write_data  // Write payload.
+                    );
+    // Use distinct items for the write and its readback.
+    peripheral_uvm_sequence_item wr_item;
+    peripheral_uvm_sequence_item rd_item;
     wr_item = peripheral_uvm_sequence_item::type_id::create("wr_item");
     start_item(wr_item);
-    wr_item.addr     = a;
-    wr_item.wdata    = d;
+    wr_item.addr     = address;
+    wr_item.wdata    = write_data;
     wr_item.strb     = 4'b1111;
     wr_item.is_write = 1'b1;
     finish_item(wr_item);
 
     rd_item = peripheral_uvm_sequence_item::type_id::create("rd_item");
     start_item(rd_item);
-    rd_item.addr     = a;
+    rd_item.addr     = address;
     rd_item.wdata    = '0;
     rd_item.strb     = 4'b1111;
     rd_item.is_write = 1'b0;
     finish_item(rd_item);
   endtask
 
+  // Run the directed UART register sequence.
   task body();
     send_wr_rd(32'h0000_000C, 32'h0000_0083);
     send_wr_rd(32'h0000_0000, 32'h0000_0002);

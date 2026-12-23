@@ -38,37 +38,39 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose the BB UART through the packaged Verilog pin interface.
 module peripheral_uart_bb_verilog (
   // Common and peripheral signals
-  output wire         irq_uart_rx,
-  output wire         irq_uart_tx,
-  output wire         uart_txd,
-  input  wire         mclk,
-  input  wire         puc_rst,
-  input  wire         smclk_en,
-  input  wire         uart_rxd,
+  output wire irq_uart_rx,
+  output wire irq_uart_tx,
+  output wire uart_txd,
+  input  wire mclk,
+  input  wire puc_rst,
+  input  wire smclk_en,
+  input  wire uart_rxd,
 
   // BB slave interface
-  output wire [ 15:0] s_bb_dout,
-  input  wire [ 13:0] s_bb_addr,
-  input  wire [ 15:0] s_bb_din,
-  input  wire         s_bb_en,
-  input  wire [  1:0] s_bb_we
+  output wire [15:0] s_bb_dout,
+  input  wire [13:0] s_bb_addr,
+  input  wire [15:0] s_bb_din,
+  input  wire        s_bb_en,
+  input  wire [ 1:0] s_bb_we
 );
 
+  // Connect the packaged bus pins to the UART implementation.
   peripheral_uart_bb u_peripheral (
-    .irq_uart_rx            (irq_uart_rx),
-    .irq_uart_tx            (irq_uart_tx),
-    .per_dout               (s_bb_dout),
-    .uart_txd               (uart_txd),
-    .mclk                   (mclk),
-    .per_addr               (s_bb_addr),
-    .per_din                (s_bb_din),
-    .per_en                 (s_bb_en),
-    .per_we                 (s_bb_we),
-    .puc_rst                (puc_rst),
-    .smclk_en               (smclk_en),
-    .uart_rxd               (uart_rxd)
+    .irq_uart_rx(irq_uart_rx),
+    .irq_uart_tx(irq_uart_tx),
+    .per_dout   (s_bb_dout),
+    .uart_txd   (uart_txd),
+    .mclk       (mclk),
+    .per_addr   (s_bb_addr),
+    .per_din    (s_bb_din),
+    .per_en     (s_bb_en),
+    .per_we     (s_bb_we),
+    .puc_rst    (puc_rst),
+    .smclk_en   (smclk_en),
+    .uart_rxd   (uart_rxd)
   );
 
 endmodule

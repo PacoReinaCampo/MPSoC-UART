@@ -39,32 +39,42 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Track writes to the UART and compare observed reads with the predicted data.
 class peripheral_scoreboard;
+  // Comparison and error counters for the end-of-test checks.
   int compare_cnt;
   int errors;
-  logic [ 7:0] reg_ctrl;
+  // Expected control, divisor and transmit data fields.
+  logic [7:0] reg_ctrl;
   logic [15:0] reg_baud;
-  logic [ 7:0] reg_data_tx;
+  logic [7:0] reg_data_tx;
+  // FIFO of observed transfers awaiting comparison.
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard);
+  // Bind the monitor mailbox and initialize the reference state.
+  function new(
+  // Observation mailbox shared with the scoreboard.
+               input mailbox#(peripheral_transaction) monitor_to_scoreboard);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
-    compare_cnt = 0;
-    errors      = 0;
-    reg_ctrl    = 8'h00;
-    reg_baud    = 16'h0000;
-    reg_data_tx = 8'h00;
+    compare_cnt                = 0;
+    errors                     = 0;
+    reg_ctrl                   = 8'h00;
+    reg_baud                   = 16'h0000;
+    reg_data_tx                = 8'h00;
   endfunction
 
+  // Check each observed transaction as it leaves the monitor mailbox.
   task run();
+    // Current transaction from the monitor.
     peripheral_transaction tr;
     forever begin
+      // Wait for the next transfer before updating the reference state.
       monitor_to_scoreboard.get(tr);
       begin
         if (tr.is_write) begin
           if (tr.addr == 14'h0040 && tr.strb[0]) reg_ctrl = tr.wdata[7:0] & 8'h73;
           if (tr.addr == 14'h0041) begin
-            if (tr.strb[0]) reg_baud[ 7:0] = tr.wdata[ 7:0];
+            if (tr.strb[0]) reg_baud[7:0] = tr.wdata[7:0];
             if (tr.strb[1]) reg_baud[15:8] = tr.wdata[15:8];
           end
           if (tr.addr == 14'h0042 && tr.strb[0]) reg_data_tx = tr.wdata[7:0];

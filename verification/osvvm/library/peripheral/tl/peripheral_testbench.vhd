@@ -40,33 +40,40 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.env.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
+
 library osvvm;
-use osvvm.CoveragePkg.all;
-use work.peripheral_tl_pkg.all;
-use work.peripheral_osvvm_design_pkg.all;
-use work.peripheral_osvvm_model_pkg.all;
+  use osvvm.CoveragePkg.all;
+  use work.peripheral_tl_pkg.all;
+  use work.peripheral_osvvm_design_pkg.all;
+  use work.peripheral_osvvm_model_pkg.all;
+
+-- Self-checking TileLink UART testbench.
 
 entity peripheral_osvvm_testbench is
 end entity peripheral_osvvm_testbench;
 
+-- Drive timed bus requests and check UART readback and loopback.
+
 architecture test of peripheral_osvvm_testbench is
-  signal clk       : std_logic := '0';
-  signal rst_n     : std_logic := '0';
-  signal a_valid   : std_logic := '0';
+
+  -- TileLink clock, reset and bus signals.
+  signal clk       : std_logic                                      := '0';
+  signal rst_n     : std_logic                                      := '0';
+  signal a_valid   : std_logic                                      := '0';
   signal a_ready   : std_logic;
-  signal a_opcode  : std_logic_vector(2 downto 0) := TL_A_GET;
-  signal a_param   : std_logic_vector(2 downto 0) := (others => '0');
+  signal a_opcode  : std_logic_vector(2 downto 0)                   := OPCODE_TL_A_GET;
+  signal a_param   : std_logic_vector(2 downto 0)                   := (others => '0');
   signal a_size    : std_logic_vector(TL_SIZE_WIDTH - 1 downto 0)   := "10";
   signal a_source  : std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0) := (others => '0');
   signal a_address : std_logic_vector(TL_ADDR_WIDTH - 1 downto 0)   := (others => '0');
   signal a_mask    : std_logic_vector(TL_MASK_WIDTH - 1 downto 0)   := (others => '1');
   signal a_data    : std_logic_vector(TL_DATA_WIDTH - 1 downto 0)   := (others => '0');
-  signal a_corrupt : std_logic := '0';
+  signal a_corrupt : std_logic                                      := '0';
   signal d_valid   : std_logic;
-  signal d_ready   : std_logic := '0';
+  signal d_ready   : std_logic                                      := '0';
   signal d_opcode  : std_logic_vector(2 downto 0);
   signal d_param   : std_logic_vector(1 downto 0);
   signal d_size    : std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
@@ -75,21 +82,42 @@ architecture test of peripheral_osvvm_testbench is
   signal d_denied  : std_logic;
   signal d_data    : std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
   signal d_corrupt : std_logic;
+
 begin
+
   clk <= not clk after 5 ns;
 
-  dut : entity work.peripheral_osvvm_design
+  -- Apply bus stimulus to the design under test.
+  u_dut : entity work.peripheral_osvvm_design
     port map (
-      clk => clk, rst_n => rst_n,
-      a_valid => a_valid, a_ready => a_ready, a_opcode => a_opcode, a_param => a_param,
-      a_size => a_size, a_source => a_source, a_address => a_address,
-      a_mask => a_mask, a_data => a_data, a_corrupt => a_corrupt,
-      d_valid => d_valid, d_ready => d_ready, d_opcode => d_opcode, d_param => d_param,
-      d_size => d_size, d_source => d_source, d_sink => d_sink,
-      d_denied => d_denied, d_data => d_data, d_corrupt => d_corrupt
+      clk       => clk,
+      rst_n     => rst_n,
+      a_valid   => a_valid,
+      a_ready   => a_ready,
+      a_opcode  => a_opcode,
+      a_param   => a_param,
+      a_size    => a_size,
+      a_source  => a_source,
+      a_address => a_address,
+      a_mask    => a_mask,
+      a_data    => a_data,
+      a_corrupt => a_corrupt,
+      d_valid   => d_valid,
+      d_ready   => d_ready,
+      d_opcode  => d_opcode,
+      d_param   => d_param,
+      d_size    => d_size,
+      d_source  => d_source,
+      d_sink    => d_sink,
+      d_denied  => d_denied,
+      d_data    => d_data,
+      d_corrupt => d_corrupt
     );
 
-  stimulus : process
+  -- Reset and configure the UART before exercising serial loopback.
+  p_stimulus : process
+
+    -- Addresses used by the UART stimulus.
     constant REG_RBR_THR_DLL : std_logic_vector(31 downto 0) := x"00000000";
     constant REG_IER_DLM     : std_logic_vector(31 downto 0) := x"00000004";
     constant REG_IIR_FCR     : std_logic_vector(31 downto 0) := x"00000008";
@@ -97,80 +125,133 @@ begin
     constant REG_LSR         : std_logic_vector(31 downto 0) := x"00000014";
     constant REG_SCR         : std_logic_vector(31 downto 0) := x"0000001C";
     constant BAUD_DIV_LO     : std_logic_vector(7 downto 0)  := x"02";
+
+    -- Per-scenario coverage counts.
     variable cov    : bus_cov_bins_t := init_bus_cov;
     variable rval   : std_logic_vector(7 downto 0);
     variable got_rx : boolean;
+    -- Apply reset and initialize the request signals.
+
     procedure reset_bus is
     begin
+
       rst_n   <= '0';
       a_valid <= '0';
       d_ready <= '0';
+
       for i in 0 to 3 loop
+
         wait until falling_edge(clk);
+
       end loop;
+
       rst_n <= '1';
       wait until falling_edge(clk);
-    end procedure;
 
-    procedure bus_write(
-      constant addr : in std_logic_vector(31 downto 0);
-      constant data : in std_logic_vector(7 downto 0)
+    end procedure reset_bus;
+
+    -- Issue a TileLink write and wait for completion.
+
+    procedure bus_write (
+      -- Transaction fields passed by the caller.
+      constant ADDR : in std_logic_vector(31 downto 0);
+      constant DATA : in std_logic_vector(7 downto 0)
     ) is
-      variable a_done, d_done : boolean := false;
+
+      -- Track independent handshake completion.
+      variable a_done : boolean := false;
+      variable d_done : boolean := false;
+
     begin
+
       wait until falling_edge(clk);
       a_valid   <= '1';
-      a_opcode  <= TL_A_PUT_FULL_DATA;
+      a_opcode  <= OPCODE_TL_A_PUT_FULL_DATA;
       a_source  <= x"1";
-      a_address <= addr;
+      a_address <= ADDR;
       a_mask    <= "1111";
-      a_data    <= x"000000" & data;
+      a_data    <= x"000000" & DATA;
       d_ready   <= '1';
-      for cyc in 0 to 31 loop
+
+      for cycle_index in 0 to 31 loop
+
         exit when a_done and d_done;
         wait until rising_edge(clk);
+
         if a_valid = '1' and a_ready = '1' then a_done := true; end if;
+
         if d_valid = '1' and d_ready = '1' then
-          assert d_opcode = TL_D_ACCESS_ACK and d_denied = '0' report "TL UART write error" severity failure;
+          -- Require a successful TileLink response.
+          a_bus_write_d_opcode : assert d_opcode = OPCODE_TL_D_ACCESS_ACK and d_denied = '0'
+            report "TL UART write error" severity failure;
           d_done := true;
         end if;
-        wait until falling_edge(clk);
-        if a_done then a_valid <= '0'; end if;
-      end loop;
-      d_ready <= '0';
-      assert a_done and d_done report "TL UART write timeout" severity failure;
-    end procedure;
 
-    procedure bus_read(
-      constant addr : in  std_logic_vector(31 downto 0);
+        wait until falling_edge(clk);
+
+        if a_done then a_valid <= '0'; end if;
+
+      end loop;
+
+      d_ready <= '0';
+      -- Bound the wait for transaction completion.
+      a_bus_write_a_done : assert a_done and d_done report "TL UART write timeout" severity failure;
+
+    end procedure bus_write;
+
+    -- Issue a TileLink read and wait for completion.
+
+    procedure bus_read (
+      -- Transaction fields passed by the caller.
+      constant ADDR : in  std_logic_vector(31 downto 0);
+      -- Readback value used by the transaction checks.
       variable rval : out std_logic_vector(7 downto 0)
     ) is
-      variable a_done, d_done : boolean := false;
+
+      -- Track independent handshake completion.
+      variable a_done : boolean := false;
+      variable d_done : boolean := false;
+
     begin
+
       wait until falling_edge(clk);
       a_valid   <= '1';
-      a_opcode  <= TL_A_GET;
+      a_opcode  <= OPCODE_TL_A_GET;
       a_source  <= x"2";
-      a_address <= addr;
+      a_address <= ADDR;
       a_mask    <= "1111";
       a_data    <= (others => '0');
       d_ready   <= '1';
-      for cyc in 0 to 31 loop
+
+      for cycle_index in 0 to 31 loop
+
         exit when a_done and d_done;
         wait until rising_edge(clk);
+
         if a_valid = '1' and a_ready = '1' then a_done := true; end if;
+
         if d_valid = '1' and d_ready = '1' then
-          assert d_opcode = TL_D_ACCESS_ACK_DATA and d_denied = '0' report "TL UART read error" severity failure;
+          -- Require a successful TileLink response.
+          a_bus_read_d_opcode : assert d_opcode = OPCODE_TL_D_ACCESS_ACK_DATA and d_denied = '0'
+            report "TL UART read error" severity failure;
           rval   := d_data(7 downto 0);
           d_done := true;
         end if;
+
         wait until falling_edge(clk);
+
         if a_done then a_valid <= '0'; end if;
+
       end loop;
+
       d_ready <= '0';
-      assert a_done and d_done report "TL UART read timeout" severity failure;
-    end procedure;
+      -- Bound the wait for transaction completion.
+      a_bus_read_a_done : assert a_done and d_done report "TL UART read timeout" severity failure;
+
+    end procedure bus_read;
+
   begin
+
     reset_bus;
     bus_write(REG_LCR, x"83");
     bus_write(REG_RBR_THR_DLL, BAUD_DIV_LO);
@@ -180,22 +261,34 @@ begin
     mark_bus_bin(cov, COV_BIN_CONFIG);
     bus_write(REG_SCR, x"5A");
     bus_read (REG_SCR, rval);
-    assert rval = x"5A" report "TL UART SCR mismatch" severity failure;
+    -- Compare register readback with the programmed value.
+    a_rval_5a : assert rval = x"5A" report "TL UART SCR mismatch" severity failure;
     mark_bus_bin(cov, COV_BIN_REG_RW);
     bus_write(REG_RBR_THR_DLL, x"A5");
     mark_bus_bin(cov, COV_BIN_TX_LOOPBACK);
     got_rx := false;
-    for p in 0 to 3999 loop
+
+    for poll_index in 0 to 3999 loop
+
       bus_read(REG_LSR, rval);
+
       if rval(0) = '1' then got_rx := true; exit; end if;
+
     end loop;
-    assert got_rx report "TL UART RX timeout" severity failure;
+
+    -- Require receive data before the polling limit.
+    a_got_rx : assert got_rx report "TL UART RX timeout" severity failure;
     bus_read(REG_RBR_THR_DLL, rval);
-    assert rval = x"A5" report "TL UART loopback mismatch" severity failure;
+    -- Compare register readback with the programmed value.
+    a_rval_a5 : assert rval = x"A5" report "TL UART loopback mismatch" severity failure;
     mark_bus_bin(cov, COV_BIN_RX_VERIFY);
-    assert all_bus_bins_covered(cov) report "OSVVM TL UART coverage incomplete" severity failure;
+    -- Require every planned coverage bin to be hit.
+    a_all_bus_bins_covered : assert all_bus_bins_covered(cov)
+      report "OSVVM TL UART coverage incomplete" severity failure;
     report "Peripheral osvvm TL UART PASS" severity note;
     finish;
     wait;
-  end process;
+
+  end process p_stimulus;
+
 end architecture test;

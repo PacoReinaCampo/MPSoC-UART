@@ -38,10 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Convert Wishbone requests to byte-wide register strobes.
 module peripheral_uart_bridge_wb (
+  // Clock and associated data and control pins.
   input clk,
 
-  // WISHBONE interface  
+  // WISHBONE interface
   input       wb_rst_i,
   input       wb_we_i,
   input       wb_stb_i,
@@ -49,7 +51,7 @@ module peripheral_uart_bridge_wb (
   input [3:0] wb_sel_i,
   input [2:0] wb_adr_i,  // WISHBONE address line
 
-  input      [ 7:0] wb_dat_i,    // input WISHBONE bus 
+  input      [ 7:0] wb_dat_i,    // input WISHBONE bus
   output reg [ 7:0] wb_dat_o,
   output     [ 2:0] wb_adr_int,  // internal signal for address bus
   input      [ 7:0] wb_dat8_o,   // internal 8 bit output to be put into wb_dat_o
@@ -64,13 +66,14 @@ module peripheral_uart_bridge_wb (
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Registered Wishbone request fields.
   reg [7:0] wb_dat_is;
   reg [2:0] wb_adr_is;
   reg       wb_we_is;
   reg       wb_cyc_is;
   reg       wb_stb_is;
 
-  reg       wre;  // timing control signal for write or read enable
+  reg wre;  // timing control signal for write or read enable
 
   // wb_ack_o FSM
   reg [1:0] wbstate;
@@ -79,7 +82,8 @@ module peripheral_uart_bridge_wb (
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Gate the acknowledge pulse and register access enables for a Wishbone cycle.
+  always @(posedge clk or posedge wb_rst_i) begin : p_bus_acknowledge
     if (wb_rst_i) begin
       wb_ack_o <= 1'b0;
       wbstate  <= 0;
@@ -115,11 +119,11 @@ module peripheral_uart_bridge_wb (
     end
   end
 
-  assign we_o = wb_we_is & wb_stb_is & wb_cyc_is & wre;  // WE for registers  
-  assign re_o = ~wb_we_is & wb_stb_is & wb_cyc_is & wre;  // RE for registers  
+  assign we_o = wb_we_is & wb_stb_is & wb_cyc_is & wre;  // WE for registers
+  assign re_o = ~wb_we_is & wb_stb_is & wb_cyc_is & wre;  // RE for registers
 
   // Sample input signals
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_capture_request
     if (wb_rst_i) begin
       wb_adr_is <= 0;
       wb_we_is  <= 0;
@@ -135,7 +139,8 @@ module peripheral_uart_bridge_wb (
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Register the internal read byte on the Wishbone data output.
+  always @(posedge clk or posedge wb_rst_i) begin : p_read_response
     if (wb_rst_i) begin
       wb_dat_o <= 0;
     end else begin
@@ -143,7 +148,8 @@ module peripheral_uart_bridge_wb (
     end
   end
 
-  always @(wb_dat_is) begin
+  // Forward the captured byte to the UART register interface.
+  always @(wb_dat_is) begin : p_write_byte
     wb_dat8_i = wb_dat_is;
   end
 

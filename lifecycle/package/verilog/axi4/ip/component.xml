@@ -436,7 +436,7 @@
         <spirit:parameters>
           <spirit:parameter>
             <spirit:name>viewChecksum</spirit:name>
-            <spirit:value>0cc0e254</spirit:value>
+            <spirit:value>ea503d96</spirit:value>
           </spirit:parameter>
         </spirit:parameters>
       </spirit:view>
@@ -452,7 +452,7 @@
         <spirit:parameters>
           <spirit:parameter>
             <spirit:name>viewChecksum</spirit:name>
-            <spirit:value>0cc0e254</spirit:value>
+            <spirit:value>ea503d96</spirit:value>
           </spirit:parameter>
         </spirit:parameters>
       </spirit:view>
@@ -1261,7 +1261,7 @@
       <spirit:file>
         <spirit:name>src/peripheral_uart_axi4_verilog.v</spirit:name>
         <spirit:fileType>verilogSource</spirit:fileType>
-        <spirit:userFileType>CHECKSUM_efbd1f9a</spirit:userFileType>
+        <spirit:userFileType>CHECKSUM_4c40faac</spirit:userFileType>
       </spirit:file>
     </spirit:fileSet>
     <spirit:fileSet>
@@ -1344,7 +1344,7 @@
       <xilinx:xilinxVersion>2022.2</xilinx:xilinxVersion>
       <xilinx:checksum xilinx:scope="busInterfaces" xilinx:value="6f2e091c"/>
       <xilinx:checksum xilinx:scope="memoryMaps" xilinx:value="c930e363"/>
-      <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="c2d5af0d"/>
+      <xilinx:checksum xilinx:scope="fileGroups" xilinx:value="f38f0aaf"/>
       <xilinx:checksum xilinx:scope="ports" xilinx:value="23a1d157"/>
       <xilinx:checksum xilinx:scope="parameters" xilinx:value="af10cd33"/>
     </xilinx:packagingInfo>

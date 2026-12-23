@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the AXI4 bus between the driver, monitor and memory model.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic aclk
 );
+  // Reset and write address channel.
   logic        aresetn;
   logic [ 3:0] awid;
   logic [31:0] awaddr;

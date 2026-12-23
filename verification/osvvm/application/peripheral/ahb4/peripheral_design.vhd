@@ -40,92 +40,107 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_ahb4_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_ahb4_pkg.all;
 
+-- Component interface for the AHB4 test target.
 package peripheral_osvvm_design_pkg is
 
   component peripheral_osvvm_design is
     generic (
+      -- Memory addressing and storage capacity.
       MEM_DEPTH : positive := 64
     );
     port (
-      hclk      : in  std_logic;
-      hresetn   : in  std_logic;
-      hsel      : in  std_logic;
-      haddr     : in  std_logic_vector(31 downto 0);
-      hwdata    : in  std_logic_vector(31 downto 0);
-      hwrite    : in  std_logic;
-      hsize     : in  std_logic_vector(2 downto 0);
-      hburst    : in  std_logic_vector(2 downto 0);
-      hprot     : in  std_logic_vector(3 downto 0);
-      htrans    : in  std_logic_vector(1 downto 0);
-      hmastlock : in  std_logic;
-      hready    : in  std_logic;
-      hrdata    : out std_logic_vector(31 downto 0);
-      hreadyout : out std_logic;
-      hresp     : out std_logic
+      -- AHB4 clock, reset and bus signals.
+      hclk      : in    std_logic;
+      hreset_n  : in    std_logic;
+      hsel      : in    std_logic;
+      haddr     : in    std_logic_vector(31 downto 0);
+      hwdata    : in    std_logic_vector(31 downto 0);
+      hwrite    : in    std_logic;
+      hsize     : in    std_logic_vector(2 downto 0);
+      hburst    : in    std_logic_vector(2 downto 0);
+      hprot     : in    std_logic_vector(3 downto 0);
+      htrans    : in    std_logic_vector(1 downto 0);
+      hmastlock : in    std_logic;
+      hready    : in    std_logic;
+      hrdata    : out   std_logic_vector(31 downto 0);
+      hreadyout : out   std_logic;
+      hresp     : out   std_logic
     );
   end component peripheral_osvvm_design;
 
 end package peripheral_osvvm_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_ahb4_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_ahb4_pkg.all;
+
+-- AHB4 UART wrapper with a serial loopback path.
 
 entity peripheral_osvvm_design is
-    generic (
-      MEM_DEPTH : positive := 64
-    );
-    port (
-      hclk      : in  std_logic;
-      hresetn   : in  std_logic;
-      hsel      : in  std_logic;
-      haddr     : in  std_logic_vector(31 downto 0);
-      hwdata    : in  std_logic_vector(31 downto 0);
-      hwrite    : in  std_logic;
-      hsize     : in  std_logic_vector(2 downto 0);
-      hburst    : in  std_logic_vector(2 downto 0);
-      hprot     : in  std_logic_vector(3 downto 0);
-      htrans    : in  std_logic_vector(1 downto 0);
-      hmastlock : in  std_logic;
-      hready    : in  std_logic;
-      hrdata    : out std_logic_vector(31 downto 0);
-      hreadyout : out std_logic;
-      hresp     : out std_logic
-    );
+  generic (
+    -- Memory addressing and storage capacity.
+    MEM_DEPTH : positive := 64
+  );
+  port (
+    -- AHB4 clock, reset and bus signals.
+    hclk      : in    std_logic;
+    hreset_n  : in    std_logic;
+    hsel      : in    std_logic;
+    haddr     : in    std_logic_vector(31 downto 0);
+    hwdata    : in    std_logic_vector(31 downto 0);
+    hwrite    : in    std_logic;
+    hsize     : in    std_logic_vector(2 downto 0);
+    hburst    : in    std_logic_vector(2 downto 0);
+    hprot     : in    std_logic_vector(3 downto 0);
+    htrans    : in    std_logic_vector(1 downto 0);
+    hmastlock : in    std_logic;
+    hready    : in    std_logic;
+    hrdata    : out   std_logic_vector(31 downto 0);
+    hreadyout : out   std_logic;
+    hresp     : out   std_logic
+  );
 end entity peripheral_osvvm_design;
 
+-- Feed transmitted data back to the receiver.
+
 architecture rtl of peripheral_osvvm_design is
+
+  -- Route the serial output back to the receiver.
   signal uart_loopback : std_logic;
   signal uart_event_o  : std_logic;
+
 begin
-  dut_uart : entity work.peripheral_uart_ahb4
+
+  -- Connect the UART core to the loopback test interface.
+  u_dut_uart : entity work.peripheral_uart_ahb4
     generic map (
       HADDR_SIZE => 32,
       HDATA_SIZE => 32
     )
     port map (
-      HRESETn   => hresetn,
-      HCLK      => hclk,
-      HSEL      => hsel,
-      HADDR     => haddr,
-      HWDATA    => hwdata,
-      HRDATA    => hrdata,
-      HWRITE    => hwrite,
-      HSIZE     => hsize,
-      HBURST    => hburst,
-      HPROT     => hprot,
-      HTRANS    => htrans,
-      HMASTLOCK => hmastlock,
-      HREADYOUT => hreadyout,
-      HREADY    => hready,
-      HRESP     => hresp,
+      hreset_n  => hreset_n,
+      hclk      => hclk,
+      hsel      => hsel,
+      haddr     => haddr,
+      hwdata    => hwdata,
+      hrdata    => hrdata,
+      hwrite    => hwrite,
+      hsize     => hsize,
+      hburst    => hburst,
+      hprot     => hprot,
+      htrans    => htrans,
+      hmastlock => hmastlock,
+      hreadyout => hreadyout,
+      hready    => hready,
+      hresp     => hresp,
       rx_i      => uart_loopback,
       tx_o      => uart_loopback,
       event_o   => uart_event_o
     );
+
 end architecture rtl;

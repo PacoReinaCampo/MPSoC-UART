@@ -42,50 +42,60 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Synchronize an asynchronous input to the destination clock.
 
 entity peripheral_uart_sync_flops_wb is
   generic (
+    -- Number of synchronized bits and initial output level.
     WIDTH      : integer   := 1;
     INIT_VALUE : std_logic := '0'
-    );
+  );
   port (
-    rst_i           : in  std_logic;    -- reset input
-    clk_i           : in  std_logic;    -- clock input
-    stage1_rst_i    : in  std_logic;    -- synchronous reset for stage 1 FF
-    stage1_clk_en_i : in  std_logic;  -- synchronous clock enable for stage 1 FF
-    async_dat_i     : in  std_logic_vector(WIDTH-1 downto 0);  -- asynchronous data input
-    sync_dat_o      : out std_logic_vector(WIDTH-1 downto 0)  -- synchronous data output
-    );
-end peripheral_uart_sync_flops_wb;
+    rst_i           : in    std_logic;                            -- reset input
+    clk_i           : in    std_logic;                            -- clock input
+    stage1_rst_i    : in    std_logic;                            -- synchronous reset for stage 1 FF
+    stage1_clk_en_i : in    std_logic;                            -- synchronous clock enable for stage 1 FF
+    async_dat_i     : in    std_logic_vector(WIDTH - 1 downto 0); -- asynchronous data input
+    sync_dat_o      : out   std_logic_vector(WIDTH - 1 downto 0)  -- synchronous data output
+  );
+end entity peripheral_uart_sync_flops_wb;
+
+-- Isolate the sampling stage from the synchronized output.
 
 architecture rtl of peripheral_uart_sync_flops_wb is
+
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
 
   -- Internal signal declarations
-  signal flop_0 : std_logic_vector(WIDTH-1 downto 0);
+  signal flop_0 : std_logic_vector(WIDTH - 1 downto 0);
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
   -- first stage
-  processing_0 : process (clk_i, rst_i)
+  p_sample_input : process (clk_i, rst_i)
   begin
+
     if (rst_i = '1') then
       flop_0 <= (others => INIT_VALUE);
     elsif (rising_edge(clk_i)) then
       flop_0 <= async_dat_i;
     end if;
-  end process;
+
+  end process p_sample_input;
 
   -- second stage
-  processing_1 : process (clk_i, rst_i)
+  p_synchronize_output : process (clk_i, rst_i)
   begin
+
     if (rst_i = '1') then
       sync_dat_o <= (others => INIT_VALUE);
     elsif (rising_edge(clk_i)) then
@@ -95,5 +105,7 @@ begin
         sync_dat_o <= flop_0;
       end if;
     end if;
-  end process;
-end rtl;
+
+  end process p_synchronize_output;
+
+end architecture rtl;

@@ -38,14 +38,16 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Constrain Backbone requests and record the sampled response.
 class peripheral_transaction;
-  rand bit [13:0] addr;
-  rand bit [15:0] wdata;
-  rand bit [1:0] strb;
-  bit                 is_write;
+  rand bit [13:0] addr;  // Address within the constrained test region.
+  rand bit [15:0] wdata;  // Payload for write transfers.
+  rand bit [ 1:0] strb;  // Nonzero mask of enabled byte lanes.
+  // Direction and sampled response fields.
+  bit             is_write;
   bit      [15:0] rdata;
-  bit                 err;
+  bit             err;
 
-  constraint addr_c { addr inside {[BB_BASE_WORD : BB_BASE_WORD + 14'd3]}; }
-  constraint strb_c { strb != '0; }
+  constraint addr_c {addr inside {[BB_BASE_WORD : BB_BASE_WORD + 14'd3]};}
+  constraint strb_c {strb != '0;}
 endclass

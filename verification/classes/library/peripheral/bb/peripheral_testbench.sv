@@ -42,28 +42,37 @@
 
 import peripheral_bb_pkg::*;
 
+// Connect the Backbone UART to the class-based test harness.
 module peripheral_testbench;
+  // Two-state clock starts low.
   bit mclk;
 
-  always #5 mclk = ~mclk;
+  // Toggle the clock every five simulation time units.
+  always begin : p_clock
+    #5 mclk = ~mclk;
+  end
 
-  peripheral_design_if vif (mclk);
+  // Share the test clock and transaction signals with the test components.
+  peripheral_design_if u_bus (mclk);
 
+  // Connect the UART to the Backbone interface.
   peripheral_design #(
     .BASE_ADDR(BB_BASE_ADDR)
-  ) dut (
-    .per_dout(vif.per_dout),
-    .mclk    (vif.mclk),
-    .per_addr(vif.per_addr),
-    .per_din (vif.per_din),
-    .per_en  (vif.per_en),
-    .per_we  (vif.per_we),
-    .puc_rst (vif.puc_rst)
+  ) u_dut (
+    .per_dout(u_bus.per_dout),
+    .mclk    (u_bus.mclk),
+    .per_addr(u_bus.per_addr),
+    .per_din (u_bus.per_din),
+    .per_en  (u_bus.per_en),
+    .per_we  (u_bus.per_we),
+    .puc_rst (u_bus.puc_rst)
   );
 
-  peripheral_test t1 (vif);
+  // Start the class-based test with the shared interface.
+  peripheral_test u_test (u_bus);
 
-  initial begin
+  // Capture the complete testbench hierarchy for waveform analysis.
+  initial begin : p_trace
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
   end

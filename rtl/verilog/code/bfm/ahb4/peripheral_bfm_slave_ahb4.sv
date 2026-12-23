@@ -38,27 +38,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the AHB4 slave port contract without driving transactions.
 module peripheral_bfm_slave_ahb4 #(
+  // AHB address and data widths in bits.
   parameter HADDR_SIZE = 32,
   parameter HDATA_SIZE = 32
 ) (
   // Global Signals
-  input  logic                  HCLK,
-  input  logic                  HRESETn,
+  input logic hclk,
+  input logic hreset_n,
 
   // AHB-Lite Slave Interface
-  input  logic                  HSEL,
-  input  logic [HADDR_SIZE-1:0] HADDR,
-  input  logic [HDATA_SIZE-1:0] HWDATA,
-  output logic [HDATA_SIZE-1:0] HRDATA,
-  input  logic                  HWRITE,
-  input  logic [           2:0] HSIZE,
-  input  logic [           2:0] HBURST,
-  input  logic [           3:0] HPROT,
-  input  logic [           1:0] HTRANS,
-  input  logic                  HMASTLOCK,
-  output logic                  HREADYOUT,
-  input  logic                  HREADY,
-  output logic                  HRESP
+  input  logic                  hsel,
+  input  logic [HADDR_SIZE-1:0] haddr,
+  input  logic [HDATA_SIZE-1:0] hwdata,
+  output logic [HDATA_SIZE-1:0] hrdata,
+  input  logic                  hwrite,
+  input  logic [           2:0] hsize,
+  input  logic [           2:0] hburst,
+  input  logic [           3:0] hprot,
+  input  logic [           1:0] htrans,
+  input  logic                  hmastlock,
+  output logic                  hreadyout,
+  input  logic                  hready,
+  output logic                  hresp
 );
 endmodule  // peripheral_bfm_slave_ahb4

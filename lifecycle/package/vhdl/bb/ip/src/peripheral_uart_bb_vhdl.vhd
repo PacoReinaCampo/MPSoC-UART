@@ -40,45 +40,51 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
+  use ieee.std_logic_1164.all;
+
+-- Expose the BackBone UART through the packaged IP port map.
 
 entity peripheral_uart_bb_vhdl is
   port (
     -- Common and peripheral signals
-    uart_txd                  : out std_logic;
-    uart_rxd                  : in  std_logic;
-    smclk_en                  : in  std_logic;
-    mclk                      : in  std_logic;
-    irq_uart_rx               : out std_logic;
-    irq_uart_tx               : out std_logic;
-    puc_rst                   : in  std_logic;
+    uart_txd    : out   std_logic;
+    uart_rxd    : in    std_logic;
+    smclk_en    : in    std_logic;
+    mclk        : in    std_logic;
+    irq_uart_rx : out   std_logic;
+    irq_uart_tx : out   std_logic;
+    puc_rst     : in    std_logic;
 
     -- BB slave interface
-    s_bb_dout                 : out std_logic_vector(15 downto 0);
-    s_bb_en                   : in  std_logic;
-    s_bb_we                   : in  std_logic_vector(1 downto 0);
-    s_bb_addr                 : in  std_logic_vector(13 downto 0);
-    s_bb_din                  : in  std_logic_vector(15 downto 0)
+    s_bb_dout : out   std_logic_vector(15 downto 0);
+    s_bb_en   : in    std_logic;
+    s_bb_we   : in    std_logic_vector(1 downto 0);
+    s_bb_addr : in    std_logic_vector(13 downto 0);
+    s_bb_din  : in    std_logic_vector(15 downto 0)
   );
 end entity peripheral_uart_bb_vhdl;
 
+-- Map physical pins to the native core interface.
+
 architecture rtl of peripheral_uart_bb_vhdl is
+
 begin
 
+  -- Bind the packaged interface to the UART core.
   u_peripheral : entity work.peripheral_uart_bb
     port map (
-      uart_txd                  => uart_txd,
-      uart_rxd                  => uart_rxd,
-      smclk_en                  => smclk_en,
-      mclk                      => mclk,
-      irq_uart_rx               => irq_uart_rx,
-      irq_uart_tx               => irq_uart_tx,
-      per_dout                  => s_bb_dout,
-      per_en                    => s_bb_en,
-      puc_rst                   => puc_rst,
-      per_we                    => s_bb_we,
-      per_addr                  => s_bb_addr,
-      per_din                   => s_bb_din
+      uart_txd    => uart_txd,
+      uart_rxd    => uart_rxd,
+      smclk_en    => smclk_en,
+      mclk        => mclk,
+      irq_uart_rx => irq_uart_rx,
+      irq_uart_tx => irq_uart_tx,
+      per_dout    => s_bb_dout,
+      per_en      => s_bb_en,
+      puc_rst     => puc_rst,
+      per_we      => s_bb_we,
+      per_addr    => s_bb_addr,
+      per_din     => s_bb_din
     );
 
 end architecture rtl;

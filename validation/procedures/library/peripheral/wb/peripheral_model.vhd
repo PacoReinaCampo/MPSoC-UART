@@ -40,32 +40,44 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_wb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_wb_pkg.all;
 
+-- Reference definitions for the Wishbone UART checks.
 package peripheral_types_model_pkg is
 
-  procedure check_uart_byte(
-    constant label_s : in string;
-    constant dut_val : in std_logic_vector(7 downto 0);
-    constant exp_val : in std_logic_vector(7 downto 0)
+  -- Compare uart byte values and identify the failing test.
+
+  procedure check_uart_byte (
+    -- Diagnostic context and values to compare.
+    constant LABEL_S : in string;
+    constant DUT_VAL : in std_logic_vector(7 downto 0);
+    constant EXP_VAL : in std_logic_vector(7 downto 0)
   );
 
 end package peripheral_types_model_pkg;
 
+-- Implement the shared Wishbone verification routines.
+
 package body peripheral_types_model_pkg is
 
-  procedure check_uart_byte(
-    constant label_s : in string;
-    constant dut_val : in std_logic_vector(7 downto 0);
-    constant exp_val : in std_logic_vector(7 downto 0)
+  -- Compare uart byte values and identify the failing test.
+
+  procedure check_uart_byte (
+    -- Diagnostic context and values to compare.
+    constant LABEL_S : in string;
+    constant DUT_VAL : in std_logic_vector(7 downto 0);
+    constant EXP_VAL : in std_logic_vector(7 downto 0)
   ) is
   begin
-    assert dut_val = exp_val
-      report "WB UART byte mismatch in " & label_s &
-             " dut=" & to_hstring(dut_val) & " exp=" & to_hstring(exp_val)
+
+    -- Compare the observed UART data with the expected value.
+    a_check_uart_byte_dut_val : assert DUT_VAL = EXP_VAL
+      report "WB UART byte mismatch in " & LABEL_S &
+             " dut=" & to_hstring(DUT_VAL) & " exp=" & to_hstring(EXP_VAL)
       severity failure;
-  end procedure;
+
+  end procedure check_uart_byte;
 
 end package body peripheral_types_model_pkg;

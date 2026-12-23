@@ -38,22 +38,24 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the APB4 master port contract without driving transactions.
 module peripheral_bfm_master_apb4 #(
+  // APB address and data widths in bits.
   parameter APB_ADDR_WIDTH = 12,
   parameter APB_DATA_WIDTH = 32
 ) (
   // Global Signals
-  input  logic                      PCLK,
-  input  logic                      PRESETn,
+  input logic pclk,
+  input logic preset_n,
 
   // APB4 Master Interface
-  output logic [APB_ADDR_WIDTH-1:0] PADDR,
-  output logic [APB_DATA_WIDTH-1:0] PWDATA,
-  output logic                      PWRITE,
-  output logic                      PSEL,
-  output logic                      PENABLE,
-  input  logic [APB_DATA_WIDTH-1:0] PRDATA,
-  input  logic                      PREADY,
-  input  logic                      PSLVERR
+  output logic [APB_ADDR_WIDTH-1:0] paddr,
+  output logic [APB_DATA_WIDTH-1:0] pwdata,
+  output logic                      pwrite,
+  output logic                      psel,
+  output logic                      penable,
+  input  logic [APB_DATA_WIDTH-1:0] prdata,
+  input  logic                      pready,
+  input  logic                      pslverr
 );
 endmodule  // peripheral_bfm_master_apb4

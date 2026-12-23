@@ -44,9 +44,12 @@
 // UART_DL1 = 7:0;
 // UART_DL2 = 15:8;
 
+// Implement the Wishbone UART registers, serial control and interrupt priorities.
 module peripheral_uart_regs_wb #(
+  // Simulation options for the Wishbone UART.
   parameter SIM = 0
 ) (
+  // Clock and associated data and control pins.
   input            clk,
   input            wb_rst_i,
   input      [2:0] wb_addr_i,
@@ -55,9 +58,11 @@ module peripheral_uart_regs_wb #(
   input            wb_we_i,
   input            wb_re_i,
 
+  // Transmit output and incoming serial data.
   output stx_pad_o,
   input  srx_pad_i,
 
+  // External modem status and control pins.
   input      [3:0] modem_inputs,
   output           rts_pad_o,
   output           dtr_pad_o,
@@ -69,50 +74,78 @@ module peripheral_uart_regs_wb #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  reg         enable;
+  // Baud timing enable for the serial engine.
+  reg enable;
 
-  wire        srx_pad;
+  // Synchronized receive input for the serial engine.
+  wire srx_pad;
 
-  reg  [ 3:0] ier;
-  reg  [ 3:0] iir;
-  reg  [ 1:0] fcr;  // bits 7 and 6 of fcr. Other bits are ignored
-  reg  [ 4:0] mcr;
-  reg  [ 7:0] lcr;
-  reg  [ 7:0] msr;
-  reg  [15:0] dl;  // 32-bit divisor latch
-  reg  [ 7:0] scratch;  // UART scratch register
-  reg         start_dlc;  // activate dlc on writing to UART_DL1
-  reg         lsr_mask_d;  // delay for lsr_mask condition
-  reg         msi_reset;  // reset MSR 4 lower bits indicator
+  // Software-visible UART control and status registers.
+  reg [ 3:0] ier;
+  reg [ 3:0] iir;
+  reg [ 1:0] fcr;  // bits 7 and 6 of fcr. Other bits are ignored
+  reg [ 4:0] mcr;
+  reg [ 7:0] lcr;
+  reg [ 7:0] msr;
+  reg [15:0] dl;  // 16-bit divisor latch
+  reg [ 7:0] scratch;  // UART scratch register
+  reg        start_dlc;  // activate dlc on writing to UART_DL1
+  reg        lsr_mask_d;  // delay for lsr_mask condition
+  reg        msi_reset;  // reset MSR 4 lower bits indicator
   // reg                     three_clear; // THRE interrupt clear flag
-  reg  [15:0] dlc;  // 32-bit divisor latch counter
+  reg [15:0] dlc;  // 16-bit divisor latch counter
 
-  reg  [ 3:0] trigger_level;  // trigger level of the receiver FIFO
-  reg         rx_reset;
-  reg         tx_reset;
+  reg [3:0] trigger_level;  // trigger level of the receiver FIFO
+  reg       rx_reset;
+  reg       tx_reset;
 
-  wire        dlab;  // divisor latch access bit
-  wire cts_pad_i, dsr_pad_i, ri_pad_i, dcd_pad_i;  // modem status bits
+  wire dlab;  // divisor latch access bit
+  wire cts_pad_i;
+  wire dsr_pad_i;
+  wire ri_pad_i;
+  wire dcd_pad_i;  // modem status bits
   wire loopback;  // loopback bit (MCR bit 4)
-  wire cts, dsr, ri, dcd;  // effective signals
-  wire cts_c, dsr_c, ri_c, dcd_c;  // Complement effective signals (considering loopback)
+  wire cts;
+  wire dsr;
+  wire ri;
+  wire dcd;  // effective signals
+  wire cts_c;
+  wire dsr_c;
+  wire ri_c;
+  wire dcd_c;  // Complement effective signals (considering loopback)
 
   // LSR bits wires and regs
   wire [7:0] lsr;
-  wire lsr0, lsr1, lsr2, lsr3, lsr4, lsr5, lsr6, lsr7;
-  reg lsr0r, lsr1r, lsr2r, lsr3r, lsr4r, lsr5r, lsr6r, lsr7r;
-  wire                           lsr_mask;  // lsr_mask
+  wire       lsr0;
+  wire       lsr1;
+  wire       lsr2;
+  wire       lsr3;
+  wire       lsr4;
+  wire       lsr5;
+  wire       lsr6;
+  wire       lsr7;
+  // Latched line status bits presented to software.
+  reg        lsr0r;
+  reg        lsr1r;
+  reg        lsr2r;
+  reg        lsr3r;
+  reg        lsr4r;
+  reg        lsr5r;
+  reg        lsr6r;
+  reg        lsr7r;
+  wire       lsr_mask;  // lsr_mask
 
   // Interrupt signals
-  wire                            rls_int;  // receiver line status interrupt
-  wire                            rda_int;  // receiver data available interrupt
-  wire                            ti_int;  // timeout indicator interrupt
-  wire                            thre_int;  // transmitter holding register empty interrupt
-  wire                            ms_int;  // modem status interrupt
+  wire rls_int;  // receiver line status interrupt
+  wire rda_int;  // receiver data available interrupt
+  wire ti_int;  // timeout indicator interrupt
+  wire thre_int;  // transmitter holding register empty interrupt
+  wire ms_int;  // modem status interrupt
 
   // FIFO signals
   reg                             tf_push;
   reg                             rf_pop;
+  // Receive FIFO output including line error information.
   wire [`UART_FIFO_REC_WIDTH-1:0] rf_data_out;
   wire                            rf_error_bit;  // an error (parity or framing) is inside the fifo
   wire                            rf_overrun;
@@ -123,35 +156,37 @@ module peripheral_uart_regs_wb #(
   wire [                     3:0] rstate;
   wire [                     9:0] counter_t;
 
-  wire                            thre_set_en;  // THRE status is delayed one character time when a character is written to fifo.
-  reg  [                     7:0] block_cnt;  // While counter counts, THRE status is blocked (delayed one character cycle)
-  reg  [                     7:0] block_value;  // One character length minus stop bit
+  wire       thre_set_en;  // THRE status is delayed one character time when a character is written to fifo.
+  reg  [7:0] block_cnt;  // While counter counts, THRE status is blocked (delayed one character cycle)
+  reg  [7:0] block_value;  // One character length minus stop bit
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign baud_o                                      = enable;  // baud_o is actually the enable signal
-  assign lsr[7:0]                                    = {lsr7r, lsr6r, lsr5r, lsr4r, lsr3r, lsr2r, lsr1r, lsr0r};
+  assign baud_o   = enable;  // baud_o is actually the enable signal
+  assign lsr[7:0] = {lsr7r, lsr6r, lsr5r, lsr4r, lsr3r, lsr2r, lsr1r, lsr0r};
 
   assign {cts_pad_i, dsr_pad_i, ri_pad_i, dcd_pad_i} = modem_inputs;
   assign {cts, dsr, ri, dcd}                         = ~{cts_pad_i, dsr_pad_i, ri_pad_i, dcd_pad_i};
 
-  assign {cts_c, dsr_c, ri_c, dcd_c}                 = loopback ? {mcr[`UART_MC_RTS], mcr[`UART_MC_DTR], mcr[`UART_MC_OUT1], mcr[`UART_MC_OUT2]} : {cts_pad_i, dsr_pad_i, ri_pad_i, dcd_pad_i};
+  assign {cts_c, dsr_c, ri_c, dcd_c} = loopback ? {mcr[`UART_MC_RTS], mcr[`UART_MC_DTR], mcr[`UART_MC_OUT1],
+                                                   mcr[`UART_MC_OUT2]} : {cts_pad_i, dsr_pad_i, ri_pad_i, dcd_pad_i};
 
-  assign dlab                                        = lcr[`UART_LC_DL];
-  assign loopback                                    = mcr[4];
+  assign dlab     = lcr[`UART_LC_DL];
+  assign loopback = mcr[4];
 
   // assign modem outputs
-  assign rts_pad_o                                   = mcr[`UART_MC_RTS];
-  assign dtr_pad_o                                   = mcr[`UART_MC_DTR];
+  assign rts_pad_o = mcr[`UART_MC_RTS];
+  assign dtr_pad_o = mcr[`UART_MC_DTR];
 
   // Transmitter Instance
   wire serial_out;
 
+  // Serialize bytes at the configured baud and frame format.
   peripheral_uart_transmitter_wb #(
     .SIM(SIM)
-  ) transmitter (
+  ) u_transmitter (
     .clk      (clk),
     .wb_rst_i (wb_rst_i),
     .lcr      (lcr),
@@ -169,7 +204,7 @@ module peripheral_uart_regs_wb #(
   peripheral_uart_sync_flops_wb #(
     .WIDTH     (1),
     .INIT_VALUE(1'b1)
-  ) i_uart_sync_flops (
+  ) u_uart_sync_flops (
     .rst_i          (wb_rst_i),
     .clk_i          (clk),
     .stage1_rst_i   (1'b0),
@@ -183,7 +218,7 @@ module peripheral_uart_regs_wb #(
   assign stx_pad_o = loopback ? 1'b1 : serial_out;
 
   // Receiver Instance
-  peripheral_uart_receiver_wb receiver (
+  peripheral_uart_receiver_wb u_receiver (
     .clk          (clk),
     .wb_rst_i     (wb_rst_i),
     .lcr          (lcr),
@@ -201,8 +236,9 @@ module peripheral_uart_regs_wb #(
     .rf_push_pulse(rf_push_pulse)
   );
 
-  // Asynchronous reading here because the outputs are sampled in uart_wb.v file 
-  always @(dl or dlab or ier or iir or scratch or lcr or lsr or msr or rf_data_out or wb_addr_i or wb_re_i) begin  // asynchrounous reading
+  // The Wishbone bridge samples this combinational read data on the clock edge.
+  always @(dl or dlab or ier or iir or scratch or lcr or lsr or msr or rf_data_out or wb_addr_i or wb_re_i) begin
+    : p_register_read  // Combinational read path.
     case (wb_addr_i)
       `UART_REG_RB: wb_dat_o = dlab ? dl[7:0] : rf_data_out[10:3];
       `UART_REG_IE: wb_dat_o = dlab ? dl[15:8] : {4'd0, ier};
@@ -216,7 +252,7 @@ module peripheral_uart_regs_wb #(
   end  // always @ (dl or dlab or ier or iir or scratch...
 
   // rf_pop signal handling
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_pop_receive_fifo
     if (wb_rst_i) begin
       rf_pop <= 0;
     end else if (rf_pop) begin  // restore the signal to 0 after one clock cycle
@@ -226,6 +262,7 @@ module peripheral_uart_regs_wb #(
     end
   end
 
+  // Conditions for clearing latched line status.
   wire lsr_mask_condition;
   wire iir_read;
   wire msr_read;
@@ -239,7 +276,7 @@ module peripheral_uart_regs_wb #(
   assign fifo_write         = (wb_we_i && wb_addr_i == `UART_REG_TR && !dlab);
 
   // lsr_mask_d delayed signal handling
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_line_status_clear
     if (wb_rst_i) begin
       lsr_mask_d <= 0;
     end else begin  // reset bits in the Line Status Register
@@ -251,7 +288,7 @@ module peripheral_uart_regs_wb #(
   assign lsr_mask = lsr_mask_condition && ~lsr_mask_d;
 
   // msi_reset signal handling
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_modem_status_clear
     if (wb_rst_i) begin
       msi_reset <= 1;
     end else if (msi_reset) begin
@@ -264,7 +301,7 @@ module peripheral_uart_regs_wb #(
   //   WRITES AND RESETS
 
   // Line Control Register
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_line_control
     if (wb_rst_i) begin
       lcr <= 8'b00000011;  // 8n1 setting
     end else if (wb_we_i && wb_addr_i == `UART_REG_LC) begin
@@ -273,9 +310,9 @@ module peripheral_uart_regs_wb #(
   end
 
   // Interrupt Enable Register or `UART_DL2
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_interrupt_enable
     if (wb_rst_i) begin
-      ier      <= 4'b0000;  // no interrupts after reset
+      ier <= 4'b0000;  // no interrupts after reset
 
       dl[15:8] <= 8'b0;
     end else if (wb_we_i && wb_addr_i == `UART_REG_IE) begin
@@ -288,7 +325,7 @@ module peripheral_uart_regs_wb #(
   end
 
   // FIFO Control Register and rx_reset, tx_reset signals
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_fifo_control
     if (wb_rst_i) begin
       fcr      <= 2'b11;
       rx_reset <= 0;
@@ -304,7 +341,7 @@ module peripheral_uart_regs_wb #(
   end
 
   // Modem Control Register
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_modem_control
     if (wb_rst_i) begin
       mcr <= 5'b0;
     end else if (wb_we_i && wb_addr_i == `UART_REG_MC) begin
@@ -314,24 +351,24 @@ module peripheral_uart_regs_wb #(
 
   // Scratch register
   // Line Control Register
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_scratch
     if (wb_rst_i) begin
-      scratch <= 0;  // 8n1 setting
+      scratch <= 0;
     end else if (wb_we_i && wb_addr_i == `UART_REG_SR) begin
       scratch <= wb_dat_i;
     end
   end
 
   // TX_FIFO or `UART_DL1
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_tx_or_divisor_write
     if (wb_rst_i) begin
-      dl[7:0]   <= 8'b0;
+      dl[7:0] <= 8'b0;
 
       tf_push   <= 1'b0;
       start_dlc <= 1'b0;
     end else if (wb_we_i && wb_addr_i == `UART_REG_TR) begin
       if (dlab) begin
-        dl[7:0]   <= wb_dat_i;
+        dl[7:0] <= wb_dat_i;
 
         start_dlc <= 1'b1;  // enable DL counter
         tf_push   <= 1'b0;
@@ -346,7 +383,7 @@ module peripheral_uart_regs_wb #(
   end
 
   // Receiver FIFO trigger level selection logic (asynchronous mux)
-  always @(fcr) begin
+  always @(fcr) begin : p_rx_trigger
     case (fcr[1:0])
       2'b00: trigger_level = 1;
       2'b01: trigger_level = 4;
@@ -359,14 +396,16 @@ module peripheral_uart_regs_wb #(
 
   // Modem Status Register
   reg [3:0] delayed_modem_signals;
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Sample modem inputs and retain the corresponding transition flags.
+  always @(posedge clk or posedge wb_rst_i) begin : p_modem_status
     if (wb_rst_i) begin
       msr                        <= 0;
       delayed_modem_signals[3:0] <= 0;
     end else begin
-      msr[`UART_MS_DDCD:`UART_MS_DCTS] <= msi_reset ? 4'b0 : msr[`UART_MS_DDCD:`UART_MS_DCTS] | ({dcd, ri, dsr, cts} ^ delayed_modem_signals[3:0]);
+      msr[`UART_MS_DDCD:`UART_MS_DCTS] <= msi_reset ? 4'b0 :
+        msr[`UART_MS_DDCD:`UART_MS_DCTS] | ({dcd, ri, dsr, cts} ^ delayed_modem_signals[3:0]);
       msr[`UART_MS_CDCD:`UART_MS_CCTS] <= {dcd_c, ri_c, dsr_c, cts_c};
-      delayed_modem_signals[3:0]     <= {dcd, ri, dsr, cts};
+      delayed_modem_signals[3:0] <= {dcd, ri, dsr, cts};
     end
   end
 
@@ -385,7 +424,8 @@ module peripheral_uart_regs_wb #(
   // lsr bit0 (receiver data available)
   reg lsr0_d;
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous data ready level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_data_ready_history
     if (wb_rst_i) begin
       lsr0_d <= 0;
     end else begin
@@ -393,7 +433,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Latch the data ready indication for the line status register.
+  always @(posedge clk or posedge wb_rst_i) begin : p_data_ready_status
     if (wb_rst_i) begin
       lsr0r <= 0;
     end else begin
@@ -405,7 +446,8 @@ module peripheral_uart_regs_wb #(
   // lsr bit 1 (receiver overrun)
   reg lsr1_d;  // delayed
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous overrun level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_overrun_history
     if (wb_rst_i) begin
       lsr1_d <= 0;
     end else begin
@@ -413,7 +455,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Latch the overrun indication for the line status register.
+  always @(posedge clk or posedge wb_rst_i) begin : p_overrun_status
     if (wb_rst_i) begin
       lsr1r <= 0;
     end else begin
@@ -424,7 +467,8 @@ module peripheral_uart_regs_wb #(
   // lsr bit 2 (parity error)
   reg lsr2_d;  // delayed
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous parity error level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_parity_error_history
     if (wb_rst_i) begin
       lsr2_d <= 0;
     end else begin
@@ -432,7 +476,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Latch the parity error indication for the line status register.
+  always @(posedge clk or posedge wb_rst_i) begin : p_parity_error_status
     if (wb_rst_i) begin
       lsr2r <= 0;
     end else begin
@@ -443,7 +488,8 @@ module peripheral_uart_regs_wb #(
   // lsr bit 3 (framing error)
   reg lsr3_d;  // delayed
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous framing error level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_framing_error_history
     if (wb_rst_i) begin
       lsr3_d <= 0;
     end else begin
@@ -451,7 +497,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Latch the framing error indication for the line status register.
+  always @(posedge clk or posedge wb_rst_i) begin : p_framing_error_status
     if (wb_rst_i) begin
       lsr3r <= 0;
     end else begin
@@ -462,7 +509,8 @@ module peripheral_uart_regs_wb #(
   // lsr bit 4 (break indicator)
   reg lsr4_d;  // delayed
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous break received level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_break_received_history
     if (wb_rst_i) begin
       lsr4_d <= 0;
     end else begin
@@ -470,7 +518,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Latch the break received indication for the line status register.
+  always @(posedge clk or posedge wb_rst_i) begin : p_break_received_status
     if (wb_rst_i) begin
       lsr4r <= 0;
     end else begin
@@ -481,7 +530,8 @@ module peripheral_uart_regs_wb #(
   // lsr bit 5 (transmitter fifo is empty)
   reg lsr5_d;
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous holding empty level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_holding_empty_history
     if (wb_rst_i) begin
       lsr5_d <= 1;
     end else begin
@@ -489,7 +539,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Latch the holding empty indication for the line status register.
+  always @(posedge clk or posedge wb_rst_i) begin : p_holding_empty_status
     if (wb_rst_i) begin
       lsr5r <= 1;
     end else begin
@@ -500,7 +551,8 @@ module peripheral_uart_regs_wb #(
   // lsr bit 6 (transmitter empty indicator)
   reg lsr6_d;
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous transmitter empty level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_transmitter_empty_history
     if (wb_rst_i) begin
       lsr6_d <= 1;
     end else begin
@@ -508,7 +560,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Latch the transmitter empty indication for the line status register.
+  always @(posedge clk or posedge wb_rst_i) begin : p_transmitter_empty_status
     if (wb_rst_i) begin
       lsr6r <= 1;
     end else begin
@@ -519,7 +572,8 @@ module peripheral_uart_regs_wb #(
   // lsr bit 7 (error in fifo)
   reg lsr7_d;
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous fifo error level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_fifo_error_history
     if (wb_rst_i) begin
       lsr7_d <= 0;
     end else begin
@@ -527,7 +581,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Latch the fifo error indication for the line status register.
+  always @(posedge clk or posedge wb_rst_i) begin : p_fifo_error_status
     if (wb_rst_i) begin
       lsr7r <= 0;
     end else begin
@@ -536,7 +591,7 @@ module peripheral_uart_regs_wb #(
   end
 
   // Frequency divider
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_divisor_count
     if (wb_rst_i) begin
       dlc <= 0;
     end else if (start_dlc | ~(|dlc)) begin
@@ -547,7 +602,7 @@ module peripheral_uart_regs_wb #(
   end
 
   // Enable signal generation logic
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_baud_enable
     if (wb_rst_i) begin
       enable <= 1'b0;
     end else if (|dl & ~(|dlc)) begin  // dl>0 & dlc==0
@@ -558,7 +613,7 @@ module peripheral_uart_regs_wb #(
   end
 
   // Delaying THRE status for one character cycle after a character is written to an empty fifo.
-  always @(lcr) begin
+  always @(lcr) begin : p_block_duration
     case (lcr[3:0])
       4'b0000:                            block_value = 95;  // 6 bits
       4'b0100:                            block_value = 103;  // 6.5 bits
@@ -572,7 +627,7 @@ module peripheral_uart_regs_wb #(
   end
 
   // Counting time of one character minus stop bit
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_block_counter
     if (wb_rst_i) begin
       block_cnt <= 8'd0;
     end else if (lsr5r & fifo_write) begin  // THRE bit set & write to fifo occured
@@ -586,12 +641,13 @@ module peripheral_uart_regs_wb #(
   assign thre_set_en = ~(|block_cnt);
 
   //  INTERRUPT LOGIC
-  assign rls_int     = ier[`UART_IE_RLS] && (lsr[`UART_LS_OE] || lsr[`UART_LS_PE] || lsr[`UART_LS_FE] || lsr[`UART_LS_BI]);
-  assign rda_int     = ier[`UART_IE_RDA] && (rf_count >= {1'b0, trigger_level});
-  assign thre_int    = ier[`UART_IE_THRE] && lsr[`UART_LS_TFE];
-  assign ms_int      = ier[`UART_IE_MS] && (|msr[3:0]);
-  assign ti_int      = ier[`UART_IE_RDA] && (counter_t == 10'b0) && (|rf_count);
+  assign rls_int  = ier[`UART_IE_RLS] && (lsr[`UART_LS_OE] || lsr[`UART_LS_PE] || lsr[`UART_LS_FE] || lsr[`UART_LS_BI]);
+  assign rda_int  = ier[`UART_IE_RDA] && (rf_count >= {1'b0, trigger_level});
+  assign thre_int = ier[`UART_IE_THRE] && lsr[`UART_LS_TFE];
+  assign ms_int   = ier[`UART_IE_MS] && (|msr[3:0]);
+  assign ti_int   = ier[`UART_IE_RDA] && (counter_t == 10'b0) && (|rf_count);
 
+  // Previous request levels used to detect interrupt edges.
   reg rls_int_d;
   reg thre_int_d;
   reg ms_int_d;
@@ -599,7 +655,7 @@ module peripheral_uart_regs_wb #(
   reg rda_int_d;
 
   // delay lines
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_line_interrupt_history
     if (wb_rst_i) begin
       rls_int_d <= 0;
     end else begin
@@ -607,7 +663,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous RX interrupt level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_rx_interrupt_history
     if (wb_rst_i) begin
       rda_int_d <= 0;
     end else begin
@@ -615,7 +672,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous TX interrupt level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_tx_interrupt_history
     if (wb_rst_i) begin
       thre_int_d <= 0;
     end else begin
@@ -623,7 +681,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous modem interrupt level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_modem_interrupt_history
     if (wb_rst_i) begin
       ms_int_d <= 0;
     end else begin
@@ -631,7 +690,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Retain the previous timeout interrupt level for edge detection.
+  always @(posedge clk or posedge wb_rst_i) begin : p_timeout_interrupt_history
     if (wb_rst_i) begin
       ti_int_d <= 0;
     end else begin
@@ -660,7 +720,7 @@ module peripheral_uart_regs_wb #(
   reg ti_int_pnd;
 
   // interrupt pending flags assignments
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_line_interrupt_pending
     if (wb_rst_i) begin
       rls_int_pnd <= 0;
     end else begin
@@ -670,7 +730,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Track the pending RX interrupt request until its clear condition.
+  always @(posedge clk or posedge wb_rst_i) begin : p_rx_interrupt_pending
     if (wb_rst_i) begin
       rda_int_pnd <= 0;
     end else begin
@@ -680,15 +741,18 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Track the pending TX interrupt request until its clear condition.
+  always @(posedge clk or posedge wb_rst_i) begin : p_tx_interrupt_pending
     if (wb_rst_i) begin
       thre_int_pnd <= 0;
     end else begin
-      thre_int_pnd <= fifo_write || (iir_read & ~iir[`UART_II_IP] & iir[3:1] == `UART_II_THRE) ? 1'b0 : thre_int_rise ? 1'b1 : thre_int_pnd && ier[`UART_IE_THRE];
+      thre_int_pnd <= fifo_write || (iir_read & ~iir[`UART_II_IP] & iir[3:1] == `UART_II_THRE) ? 1'b0 :
+        thre_int_rise ? 1'b1 : thre_int_pnd && ier[`UART_IE_THRE];
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Track the pending modem interrupt request until its clear condition.
+  always @(posedge clk or posedge wb_rst_i) begin : p_modem_interrupt_pending
     if (wb_rst_i) begin
       ms_int_pnd <= 0;
     end else begin
@@ -696,7 +760,8 @@ module peripheral_uart_regs_wb #(
     end
   end
 
-  always @(posedge clk or posedge wb_rst_i) begin
+  // Track the pending timeout interrupt request until its clear condition.
+  always @(posedge clk or posedge wb_rst_i) begin : p_timeout_interrupt_pending
     if (wb_rst_i) begin
       ti_int_pnd <= 0;
     end else begin
@@ -705,36 +770,37 @@ module peripheral_uart_regs_wb #(
   end  // end of pending flags
 
   // INT_O logic
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_interrupt_output
     if (wb_rst_i) begin
       int_o <= 1'b0;
     end else begin
-      int_o <= rls_int_pnd ? ~lsr_mask : rda_int_pnd ? 1'b1 : ti_int_pnd ? ~fifo_read : thre_int_pnd ? !(fifo_write & iir_read) : ms_int_pnd ? ~msr_read : 1'd0;  // if no interrupt are pending
+      int_o <= rls_int_pnd ? ~lsr_mask : rda_int_pnd ? 1'b1 : ti_int_pnd ? ~fifo_read :
+        thre_int_pnd ? !(fifo_write & iir_read) : ms_int_pnd ? ~msr_read : 1'd0;  // if no interrupt are pending
     end
   end
 
   // Interrupt Identification register
-  always @(posedge clk or posedge wb_rst_i) begin
+  always @(posedge clk or posedge wb_rst_i) begin : p_interrupt_id
     if (wb_rst_i) begin
       iir <= 1;
     end else if (rls_int_pnd) begin  // interrupt is pending
-      iir[3:1]        <= `UART_II_RLS;  // set identification register to correct value
+      iir[3:1]         <= `UART_II_RLS;  // set identification register to correct value
       iir[`UART_II_IP] <= 1'b0;  // and clear the IIR bit 0 (interrupt pending)
     end else begin  // the sequence of conditions determines priority of interrupt identification
       if (rda_int) begin
-        iir[3:1]        <= `UART_II_RDA;
+        iir[3:1]         <= `UART_II_RDA;
         iir[`UART_II_IP] <= 1'b0;
       end else if (ti_int_pnd) begin
-        iir[3:1]        <= `UART_II_TI;
+        iir[3:1]         <= `UART_II_TI;
         iir[`UART_II_IP] <= 1'b0;
       end else if (thre_int_pnd) begin
-        iir[3:1]        <= `UART_II_THRE;
+        iir[3:1]         <= `UART_II_THRE;
         iir[`UART_II_IP] <= 1'b0;
       end else if (ms_int_pnd) begin
-        iir[3:1]        <= `UART_II_MS;
+        iir[3:1]         <= `UART_II_MS;
         iir[`UART_II_IP] <= 1'b0;
       end else begin  // no interrupt is pending
-        iir[3:1]        <= 0;
+        iir[3:1]         <= 0;
         iir[`UART_II_IP] <= 1'b1;
       end
     end

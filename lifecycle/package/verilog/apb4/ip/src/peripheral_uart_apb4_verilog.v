@@ -38,39 +38,41 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose the APB4 UART through the packaged Verilog pin interface.
 module peripheral_uart_apb4_verilog (
   // Common and peripheral signals
-  input  wire         CLK,
-  input  wire         RSTN,
-  input  wire         rx_i,
-  output wire         tx_o,
-  output wire         event_o,
+  input  wire clk,
+  input  wire rst_n,
+  input  wire rx_i,
+  output wire tx_o,
+  output wire event_o,
 
   // APB4 slave interface
-  input  wire [ 31:0] s_apb4_paddr,
-  input  wire [ 31:0] s_apb4_pwdata,
-  input  wire         s_apb4_pwrite,
-  input  wire         s_apb4_psel,
-  input  wire         s_apb4_penable,
-  output wire [ 31:0] s_apb4_prdata,
-  output wire         s_apb4_pready,
-  output wire         s_apb4_pslverr
+  input  wire [31:0] s_apb4_paddr,
+  input  wire [31:0] s_apb4_pwdata,
+  input  wire        s_apb4_pwrite,
+  input  wire        s_apb4_psel,
+  input  wire        s_apb4_penable,
+  output wire [31:0] s_apb4_prdata,
+  output wire        s_apb4_pready,
+  output wire        s_apb4_pslverr
 );
 
+  // Connect the packaged bus pins to the UART implementation.
   peripheral_uart_apb4 u_peripheral (
-    .CLK                    (CLK),
-    .RSTN                   (RSTN),
-    .PADDR                  (s_apb4_paddr[11:0]),
-    .PWDATA                 (s_apb4_pwdata),
-    .PWRITE                 (s_apb4_pwrite),
-    .PSEL                   (s_apb4_psel),
-    .PENABLE                (s_apb4_penable),
-    .PRDATA                 (s_apb4_prdata),
-    .PREADY                 (s_apb4_pready),
-    .PSLVERR                (s_apb4_pslverr),
-    .rx_i                   (rx_i),
-    .tx_o                   (tx_o),
-    .event_o                (event_o)
+    .clk    (clk),
+    .rst_n  (rst_n),
+    .paddr  (s_apb4_paddr[11:0]),
+    .pwdata (s_apb4_pwdata),
+    .pwrite (s_apb4_pwrite),
+    .psel   (s_apb4_psel),
+    .penable(s_apb4_penable),
+    .prdata (s_apb4_prdata),
+    .pready (s_apb4_pready),
+    .pslverr(s_apb4_pslverr),
+    .rx_i   (rx_i),
+    .tx_o   (tx_o),
+    .event_o(event_o)
   );
 
 endmodule

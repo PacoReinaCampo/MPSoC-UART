@@ -40,55 +40,69 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_bb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_bb_pkg.all;
 
+-- Component interface for the BackBone test target.
 package peripheral_types_design_pkg is
 
   component peripheral_types_design is
     generic (
+      -- Base address and register selection parameters.
       BASE_ADDR : std_logic_vector(14 downto 0) := "000000010000000"
     );
     port (
-      per_dout : out std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-      mclk     : in  std_logic;
-      per_addr : in  std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
-      per_din  : in  std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-      per_en   : in  std_logic;
-      per_we   : in  std_logic_vector(BB_WE_WIDTH - 1 downto 0);
-      puc_rst  : in  std_logic
+      -- Readback and response interface.
+      per_dout : out   std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+      mclk     : in    std_logic;
+      per_addr : in    std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
+      per_din  : in    std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+      per_en   : in    std_logic;
+      per_we   : in    std_logic_vector(BB_WE_WIDTH - 1 downto 0);
+      puc_rst  : in    std_logic
     );
   end component peripheral_types_design;
 
 end package peripheral_types_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_bb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_bb_pkg.all;
+
+-- BackBone UART wrapper with a serial loopback path.
 
 entity peripheral_types_design is
-    generic (
-      BASE_ADDR : std_logic_vector(14 downto 0) := "000000010000000"
-    );
-    port (
-      per_dout : out std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-      mclk     : in  std_logic;
-      per_addr : in  std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
-      per_din  : in  std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-      per_en   : in  std_logic;
-      per_we   : in  std_logic_vector(BB_WE_WIDTH - 1 downto 0);
-      puc_rst  : in  std_logic
-    );
+  generic (
+    -- Base address and register selection parameters.
+    BASE_ADDR : std_logic_vector(14 downto 0) := "000000010000000"
+  );
+  port (
+    -- Readback and response interface.
+    per_dout : out   std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+    mclk     : in    std_logic;
+    per_addr : in    std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
+    per_din  : in    std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+    per_en   : in    std_logic;
+    per_we   : in    std_logic_vector(BB_WE_WIDTH - 1 downto 0);
+    puc_rst  : in    std_logic
+  );
 end entity peripheral_types_design;
 
+-- Feed transmitted data back to the receiver.
+
 architecture rtl of peripheral_types_design is
+
+  -- Route the serial output back to the receiver.
   signal uart_loopback : std_logic;
   signal irq_uart_rx   : std_logic;
   signal irq_uart_tx   : std_logic;
+
 begin
-  dut_uart : entity work.peripheral_uart_bb
+
+  -- Connect the UART core to the loopback test interface.
+  u_dut_uart : entity work.peripheral_uart_bb
     generic map (
       BASE_ADDR => BASE_ADDR,
       DEC_WD    => 3
@@ -107,4 +121,5 @@ begin
       per_addr    => per_addr,
       per_din     => per_din
     );
+
 end architecture rtl;

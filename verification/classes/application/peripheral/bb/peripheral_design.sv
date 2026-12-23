@@ -41,9 +41,12 @@
 
 import peripheral_bb_pkg::*;
 
+// Wrap the Backbone UART with serial TX connected to RX for loopback tests.
 module peripheral_design #(
+  // Base address retained for compatibility with the bus model.
   parameter [14:0] BASE_ADDR = 15'h0080
 ) (
+  // Backbone bus with active-high peripheral reset.
   output logic [BB_DATA_WIDTH-1:0] per_dout,
   input  logic                     mclk,
   input  logic [BB_ADDR_WIDTH-1:0] per_addr,
@@ -53,11 +56,13 @@ module peripheral_design #(
   input  logic                     puc_rst
 );
 
+  // Serial feedback path and interrupt status.
   logic uart_tx_rx_loopback;
   logic irq_uart_rx;
   logic irq_uart_tx;
 
-  peripheral_uart_bb dut_uart (
+  // Feed the transmitted serial stream back to the receiver.
+  peripheral_uart_bb u_uart (
     .irq_uart_rx(irq_uart_rx),
     .irq_uart_tx(irq_uart_tx),
     .per_dout   (per_dout),

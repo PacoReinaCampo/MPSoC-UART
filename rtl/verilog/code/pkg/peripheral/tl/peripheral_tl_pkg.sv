@@ -38,41 +38,44 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Shared TL interface constants and protocol definitions.
 package peripheral_tl_pkg;
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam TL_AW    = 32;
-  localparam TL_DW    = 32;
-  localparam TL_SRCW  = 8;
+  // TileLink channel widths and byte-lane geometry.
+  localparam TL_AW = 32;
+  localparam TL_DW = 32;
+  localparam TL_SRCW = 8;
   localparam TL_SINKW = 1;
-  localparam TL_DBW   = TL_DW / 8;
-  localparam TL_SZW   = 2;
+  localparam TL_DBW = TL_DW / 8;
+  localparam TL_SZW = 2;
 
-  localparam TL_ADDR_WIDTH   = 32;
-  localparam TL_DATA_WIDTH   = 32;
-  localparam TL_MASK_WIDTH   = TL_DATA_WIDTH / 8;
-  localparam TL_SIZE_WIDTH   = 2;
+  // Address and payload widths for TileLink transactions.
+  localparam TL_ADDR_WIDTH = 32;
+  localparam TL_DATA_WIDTH = 32;
+  localparam TL_MASK_WIDTH = TL_DATA_WIDTH / 8;
+  localparam TL_SIZE_WIDTH = 2;
   localparam TL_SOURCE_WIDTH = 4;
 
   // Channel A Opcodes (TL-UL)
-  localparam [2:0] TL_A_PUT_FULL_DATA    = 3'd0;
+  localparam [2:0] TL_A_PUT_FULL_DATA = 3'd0;
   localparam [2:0] TL_A_PUT_PARTIAL_DATA = 3'd1;
-  localparam [2:0] TL_A_ARITHMETIC_DATA  = 3'd2;
-  localparam [2:0] TL_A_LOGICAL_DATA     = 3'd3;
-  localparam [2:0] TL_A_GET              = 3'd4;
-  localparam [2:0] TL_A_INTENT           = 3'd5;
-  localparam [2:0] TL_A_ACQUIRE_BLOCK    = 3'd6;
-  localparam [2:0] TL_A_ACQUIRE_PERM     = 3'd7;
+  localparam [2:0] TL_A_ARITHMETIC_DATA = 3'd2;
+  localparam [2:0] TL_A_LOGICAL_DATA = 3'd3;
+  localparam [2:0] TL_A_GET = 3'd4;
+  localparam [2:0] TL_A_INTENT = 3'd5;
+  localparam [2:0] TL_A_ACQUIRE_BLOCK = 3'd6;
+  localparam [2:0] TL_A_ACQUIRE_PERM = 3'd7;
 
   // Channel D Opcodes (TL-UL)
-  localparam [2:0] TL_D_ACCESS_ACK       = 3'd0;
-  localparam [2:0] TL_D_ACCESS_ACK_DATA  = 3'd1;
-  localparam [2:0] TL_D_HINT_ACK         = 3'd2;
-  localparam [2:0] TL_D_GRANT            = 3'd4;
-  localparam [2:0] TL_D_GRANT_DATA       = 3'd5;
-  localparam [2:0] TL_D_RELEASE_ACK      = 3'd6;
+  localparam [2:0] TL_D_ACCESS_ACK = 3'd0;
+  localparam [2:0] TL_D_ACCESS_ACK_DATA = 3'd1;
+  localparam [2:0] TL_D_HINT_ACK = 3'd2;
+  localparam [2:0] TL_D_GRANT = 3'd4;
+  localparam [2:0] TL_D_GRANT_DATA = 3'd5;
+  localparam [2:0] TL_D_RELEASE_ACK = 3'd6;
 
 endpackage

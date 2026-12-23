@@ -40,10 +40,13 @@
 //   Igor Mohor <igorm@opencores.org>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the Wishbone bus to the UART register bank and serial datapath.
 module peripheral_uart_wb #(
+  // Simulation options for the Wishbone UART.
   parameter SIM   = 0,
   parameter DEBUG = 0
 ) (
+  // Wishbone clock, active-high reset and bus signals.
   input wb_clk_i,
   input wb_rst_i,
 
@@ -88,7 +91,7 @@ module peripheral_uart_wb #(
   //////////////////////////////////////////////////////////////////////////////
 
   ////  WISHBONE interface module
-  peripheral_uart_bridge_wb uart_bridge_wb (
+  peripheral_uart_bridge_wb u_uart_bridge_wb (
     .clk       (wb_clk_i),
     .wb_rst_i  (wb_rst_i),
     .wb_dat_i  (wb_dat_i),
@@ -108,9 +111,10 @@ module peripheral_uart_wb #(
   );
 
   // Registers
+  // Decode Wishbone register accesses and connect serial control.
   peripheral_uart_regs_wb #(
     .SIM(SIM)
-  ) uart_regs_wb (
+  ) u_uart_regs_wb (
     .clk         (wb_clk_i),
     .wb_rst_i    (wb_rst_i),
     .wb_addr_i   (wb_adr_int),
@@ -127,7 +131,8 @@ module peripheral_uart_wb #(
     .baud_o      (baud_o)
   );
 
-  initial begin
+  // Report enabled Wishbone debug options at startup.
+  initial begin : p_report_configuration
     if (DEBUG) begin
 `ifdef UART_HAS_BAUDRATE_OUTPUT
       $display("(%m) UART INFO: Has baudrate output\n");

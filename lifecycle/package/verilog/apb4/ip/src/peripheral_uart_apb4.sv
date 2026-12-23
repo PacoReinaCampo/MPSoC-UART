@@ -38,20 +38,22 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the APB4 bus to the UART register bank and serial datapath.
 module peripheral_uart_apb4 #(
-  parameter APB_ADDR_WIDTH = 12,  // APB slaves are 4KB by default
-  parameter APB_DATA_WIDTH = 32   // APB slaves are 4KB by default
+  parameter APB_ADDR_WIDTH = 12,  // Twelve address bits select a 4 KiB window.
+  parameter APB_DATA_WIDTH = 32   // APB data bus width in bits.
 ) (
-  input  logic                      CLK,
-  input  logic                      RSTN,
-  input  logic [APB_ADDR_WIDTH-1:0] PADDR,
-  input  logic [APB_DATA_WIDTH-1:0] PWDATA,
-  input  logic                      PWRITE,
-  input  logic                      PSEL,
-  input  logic                      PENABLE,
-  output logic [APB_DATA_WIDTH-1:0] PRDATA,
-  output logic                      PREADY,
-  output logic                      PSLVERR,
+  // APB clock and active-low reset, followed by bus request and response signals.
+  input  logic                      clk,
+  input  logic                      rst_n,
+  input  logic [APB_ADDR_WIDTH-1:0] paddr,
+  input  logic [APB_DATA_WIDTH-1:0] pwdata,
+  input  logic                      pwrite,
+  input  logic                      psel,
+  input  logic                      penable,
+  output logic [APB_DATA_WIDTH-1:0] prdata,
+  output logic                      pready,
+  output logic                      pslverr,
 
   input  logic rx_i,  // Receiver input
   output logic tx_o,  // Transmitter output
@@ -64,8 +66,18 @@ module peripheral_uart_apb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   // register addresses
-  parameter RBR = 3'h0, THR = 3'h0, DLL = 3'h0, IER = 3'h1, DLM = 3'h1, IIR = 3'h2;
-  parameter FCR = 3'h2, LCR = 3'h3, MCR = 3'h4, LSR = 3'h5, MSR = 3'h6, SCR = 3'h7;
+  parameter RBR = 3'h0;
+  parameter THR = 3'h0;
+  parameter DLL = 3'h0;
+  parameter IER = 3'h1;
+  parameter DLM = 3'h1;
+  parameter IIR = 3'h2;
+  parameter FCR = 3'h2;
+  parameter LCR = 3'h3;
+  parameter MCR = 3'h4;
+  parameter LSR = 3'h5;
+  parameter MSR = 3'h6;
+  parameter SCR = 3'h7;
 
   parameter TX_FIFO_DEPTH = 16;  // in bytes
   parameter RX_FIFO_DEPTH = 16;  // in bytes
@@ -74,49 +86,58 @@ module peripheral_uart_apb4 #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Address selection and register state for the bus transaction.
   logic [2:0] register_adr;
   logic [7:0] regs_q          [0:9];
-  logic [7:0] regs_n          [0:9];
-  logic [1:0] trigger_level_n, trigger_level_q;
+  logic [7:0] regs_d          [0:9];
+  logic [1:0] trigger_level_d;
+  logic [1:0] trigger_level_q;
 
   // receive buffer register, read only
   logic [7:0] rx_data;
   logic       parity_error;
-  logic [3:0] IIR_o;
+  logic [3:0] iir_o;
   logic [3:0] clr_int;
 
   // tx flow control
-  logic       tx_ready;
+  logic tx_ready;
 
   // rx flow control
-  logic       rx_valid;
+  logic rx_valid;
 
-  logic tx_fifo_clr_n, tx_fifo_clr_q;
-  logic rx_fifo_clr_n, rx_fifo_clr_q;
+  // Staged and registered FIFO clear requests.
+  logic tx_fifo_clr_d;
+  logic tx_fifo_clr_q;
+  logic rx_fifo_clr_d;
+  logic rx_fifo_clr_q;
 
-  logic                           fifo_tx_valid;
-  logic                           tx_valid;
-  logic                           fifo_rx_valid;
-  logic                           fifo_rx_ready;
-  logic                           rx_ready;
+  // Valid and ready handshakes between the transmit and receive queues.
+  logic fifo_tx_valid;
+  logic tx_valid;
+  logic fifo_rx_valid;
+  logic fifo_rx_ready;
+  logic rx_ready;
 
-  logic [                    7:0] fifo_tx_data;
-  logic [                    8:0] fifo_rx_data;
+  // Payload buses between serial logic and FIFO storage.
+  logic [7:0] fifo_tx_data;
+  logic [8:0] fifo_rx_data;
 
+  // Serial payload and queue occupancy counters.
   logic [                    7:0] tx_data;
   logic [$clog2(TX_FIFO_DEPTH):0] tx_elements;
   logic [$clog2(RX_FIFO_DEPTH):0] rx_elements;
 
-  integer                         i;
+  // Index for copying the UART register bank.
+  integer i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // TO-DO: check that stop bits are really not necessary here
-  peripheral_uart_rx peripheral_uart_rx_i (
-    .clk_i          (CLK),
-    .rstn_i         (RSTN),
+  // Capture incoming bytes and latch parity failures until the FIFO accepts the byte.
+  peripheral_uart_rx u_uart_rx (
+    .clk_i          (clk),
+    .rstn_i         (rst_n),
     .rx_i           (rx_i),
     .cfg_en_i       (1'b1),
     .cfg_div_i      ({regs_q[DLM+'d8], regs_q[DLL+'d8]}),
@@ -130,9 +151,10 @@ module peripheral_uart_apb4 #(
     .rx_ready_i     (rx_ready)
   );
 
-  peripheral_uart_tx peripheral_uart_tx_i (
-    .clk_i          (CLK),
-    .rstn_i         (RSTN),
+  // Serialize the next available byte using the programmed frame format.
+  peripheral_uart_tx u_uart_tx (
+    .clk_i          (clk),
+    .rstn_i         (rst_n),
     .tx_o           (tx_o),
     .busy_o         (),
     .cfg_en_i       (1'b1),
@@ -146,12 +168,13 @@ module peripheral_uart_apb4 #(
     .tx_ready_o(tx_ready)
   );
 
+  // Buffer received bytes and their error indication until read.
   peripheral_uart_fifo #(
     .DATA_WIDTH  (9),
     .BUFFER_DEPTH(RX_FIFO_DEPTH)
-  ) uart_rx_fifo_i (
-    .clk_i (CLK),
-    .rstn_i(RSTN),
+  ) u_uart_rx_fifo (
+    .clk_i (clk),
+    .rstn_i(rst_n),
 
     .clr_i(rx_fifo_clr_q),
 
@@ -166,12 +189,13 @@ module peripheral_uart_apb4 #(
     .ready_o(rx_ready)
   );
 
+  // Buffer software writes while serial transmission is busy.
   peripheral_uart_fifo #(
     .DATA_WIDTH  (8),
     .BUFFER_DEPTH(TX_FIFO_DEPTH)
-  ) uart_tx_fifo_i (
-    .clk_i (CLK),
-    .rstn_i(RSTN),
+  ) u_uart_tx_fifo (
+    .clk_i (clk),
+    .rstn_i(rst_n),
 
     .clr_i(tx_fifo_clr_q),
 
@@ -187,18 +211,19 @@ module peripheral_uart_apb4 #(
     .ready_o()
   );
 
+  // Select interrupt requests using FIFO levels and enabled causes.
   peripheral_uart_interrupt #(
     .TX_FIFO_DEPTH(TX_FIFO_DEPTH),
     .RX_FIFO_DEPTH(RX_FIFO_DEPTH)
-  ) peripheral_uart_interrupt_i (
-    .clk_i (CLK),
-    .rstn_i(RSTN),
+  ) u_uart_interrupt (
+    .clk_i (clk),
+    .rstn_i(rst_n),
 
-    .IER_i(regs_q[IER][2:0]),  // interrupt enable register
-    .RDA_i(regs_n[LSR][0]),    // receiver data available
-    .CTI_i(1'b0),              // character timeout indication
+    .ier_i(regs_q[IER][2:0]),  // interrupt enable register
+    .rda_i(regs_d[LSR][0]),    // receiver data available
+    .cti_i(1'b0),              // character timeout indication
 
-    .error_i        (regs_n[LSR][2]),
+    .error_i        (regs_d[LSR][2]),
     .rx_elements_i  (rx_elements),
     .tx_elements_i  (tx_elements),
     .trigger_level_i(trigger_level_q),
@@ -206,58 +231,58 @@ module peripheral_uart_apb4 #(
     .clr_int_i(clr_int),  // one hot
 
     .interrupt_o(event_o),
-    .IIR_o      (IIR_o)
+    .iir_o      (iir_o)
   );
 
   // UART Registers
 
   // register write and update logic
-  always @(*) begin
+  always @(*) begin : p_register_write
     for (i = 0; i < 10; i = i + 1) begin
-      regs_n[i] = regs_q[i];
+      regs_d[i] = regs_q[i];
     end
-    trigger_level_n = trigger_level_q;
+    trigger_level_d = trigger_level_q;
     fifo_tx_valid   = 1'b0;
     fifo_tx_data    = 8'h00;
-    tx_fifo_clr_n   = 1'b0;  // self clearing
-    rx_fifo_clr_n   = 1'b0;  // self clearing
+    tx_fifo_clr_d   = 1'b0;  // self clearing
+    rx_fifo_clr_d   = 1'b0;  // self clearing
     // rx status
-    regs_n[LSR][0]  = fifo_rx_valid;  // rx fifo has data
+    regs_d[LSR][0]  = fifo_rx_valid;  // rx fifo has data
     // parity error on receiving part has occurred
-    regs_n[LSR][2]  = fifo_rx_valid & fifo_rx_data[8];  // parity error is detected when element is retrieved
+    regs_d[LSR][2]  = fifo_rx_valid & fifo_rx_data[8];  // parity error is detected when element is retrieved
     // tx status register
-    regs_n[LSR][5]  = ~(|tx_elements);  // fifo is empty
-    regs_n[LSR][6]  = tx_ready & ~(|tx_elements);  // shift register and fifo are empty
-    if (PSEL && PENABLE && PWRITE) begin
+    regs_d[LSR][5]  = ~(|tx_elements);  // fifo is empty
+    regs_d[LSR][6]  = tx_ready & ~(|tx_elements);  // shift register and fifo are empty
+    if (psel && penable && pwrite) begin
       case (register_adr)
         THR: begin  // either THR or DLL
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            regs_n[DLL+'d8] = PWDATA[7:0];
+            regs_d[DLL+'d8] = pwdata[7:0];
           end else begin
-            fifo_tx_data  = PWDATA[7:0];
+            fifo_tx_data  = pwdata[7:0];
             fifo_tx_valid = 1'b1;
           end
         end
         IER: begin  // either IER or DLM
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            regs_n[DLM+'d8] = PWDATA[7:0];
+            regs_d[DLM+'d8] = pwdata[7:0];
           end else begin
-            regs_n[IER] = PWDATA[7:0];
+            regs_d[IER] = pwdata[7:0];
           end
         end
         LCR: begin
-          regs_n[LCR] = PWDATA[7:0];
+          regs_d[LCR] = pwdata[7:0];
         end
         FCR: begin  // write only register, fifo control register
-          rx_fifo_clr_n   = PWDATA[1];
-          tx_fifo_clr_n   = PWDATA[2];
-          trigger_level_n = PWDATA[7:6];
+          rx_fifo_clr_d   = pwdata[1];
+          tx_fifo_clr_d   = pwdata[2];
+          trigger_level_d = pwdata[7:6];
         end
         MCR: begin
-          regs_n[MCR] = PWDATA[7:0];
+          regs_d[MCR] = pwdata[7:0];
         end
         SCR: begin
-          regs_n[SCR] = PWDATA[7:0];
+          regs_d[SCR] = pwdata[7:0];
         end
         default: begin
         end
@@ -266,47 +291,47 @@ module peripheral_uart_apb4 #(
   end
 
   // register read logic
-  always @(*) begin
-    PRDATA        = {APB_DATA_WIDTH{1'b0}};
+  always @(*) begin : p_register_read
+    prdata        = {APB_DATA_WIDTH{1'b0}};
     fifo_rx_ready = 1'b0;
     clr_int       = 4'b0;
-    if (PSEL && PENABLE && !PWRITE) begin
+    if (psel && penable && !pwrite) begin
       case (register_adr)
         RBR: begin  // either RBR or DLL
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[DLL+'d8]};
+            prdata = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[DLL+'d8]};
           end else begin
             fifo_rx_ready = 1'b1;
-            PRDATA        = {{(APB_DATA_WIDTH - 8) {1'b0}}, fifo_rx_data[7:0]};
+            prdata        = {{(APB_DATA_WIDTH - 8) {1'b0}}, fifo_rx_data[7:0]};
             clr_int       = 4'b1000;  // clear Received Data Available interrupt
           end
         end
         LSR: begin  // Line Status Register
-          PRDATA  = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[LSR]};
+          prdata  = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[LSR]};
           clr_int = 4'b1100;  // clear parity interrupt error
         end
         LCR: begin  // Line Control Register
-          PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[LCR]};
+          prdata = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[LCR]};
         end
         IER: begin  // either IER or DLM
           if (regs_q[LCR][7]) begin  // Divisor Latch Access Bit (DLAB)
-            PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[DLM+'d8]};
+            prdata = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[DLM+'d8]};
           end else begin
-            PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[IER]};
+            prdata = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[IER]};
           end
         end
         IIR: begin  // interrupt identification register read only
-          PRDATA  = {{(APB_DATA_WIDTH - 8) {1'b0}}, 1'b1, 1'b1, 2'b0, IIR_o};
+          prdata  = {{(APB_DATA_WIDTH - 8) {1'b0}}, 1'b1, 1'b1, 2'b0, iir_o};
           clr_int = 4'b0100;  // clear Transmitter Holding Register Empty
         end
         MCR: begin
-          PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[MCR]};
+          prdata = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[MCR]};
         end
         MSR: begin
-          PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[MSR]};
+          prdata = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[MSR]};
         end
         SCR: begin
-          PRDATA = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[SCR]};
+          prdata = {{(APB_DATA_WIDTH - 8) {1'b0}}, regs_q[SCR]};
         end
         default: begin
         end
@@ -315,8 +340,8 @@ module peripheral_uart_apb4 #(
   end
 
   // synchronous part
-  always @(posedge CLK, negedge RSTN) begin
-    if (~RSTN) begin
+  always @(posedge clk, negedge rst_n) begin : p_register_bank
+    if (~rst_n) begin
       regs_q[RBR]     <= 8'h00;
       regs_q[IER]     <= 8'h00;
       regs_q[IIR]     <= 8'h01;
@@ -332,17 +357,16 @@ module peripheral_uart_apb4 #(
       rx_fifo_clr_q   <= 1'b0;
     end else begin
       for (i = 0; i < 10; i = i + 1) begin
-        regs_q[i] <= regs_n[i];
+        regs_q[i] <= regs_d[i];
       end
-      trigger_level_q <= trigger_level_n;
-      tx_fifo_clr_q   <= tx_fifo_clr_n;
-      rx_fifo_clr_q   <= rx_fifo_clr_n;
+      trigger_level_q <= trigger_level_d;
+      tx_fifo_clr_q   <= tx_fifo_clr_d;
+      rx_fifo_clr_q   <= rx_fifo_clr_d;
     end
   end
 
-  assign register_adr = {PADDR[4:2]};
-  // APB logic: we are always ready to capture the data into our regs
-  // not supporting transfare failure
-  assign PREADY       = 1'b1;
-  assign PSLVERR      = 1'b0;
+  assign register_adr = {paddr[4:2]};
+  // Transfers complete without wait states or error responses.
+  assign pready       = 1'b1;
+  assign pslverr      = 1'b0;
 endmodule

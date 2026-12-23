@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the APB4 bus between the driver, monitor and UART.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic pclk
 );
+  // Reset, setup and access controls, write strobes and slave response.
   logic                  presetn;
   logic [PADDR_SIZE-1:0] paddr;
   logic [           2:0] pprot;

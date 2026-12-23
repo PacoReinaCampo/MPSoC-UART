@@ -45,6 +45,7 @@
 //   Olivier Girard <olgirard@gmail.com>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Memory-mapped UART with a programmable divider and filtered receive input.
 module peripheral_uart_bb (
   // OUTPUTs
   output        irq_uart_rx,  // UART receive interrupt
@@ -104,12 +105,10 @@ module peripheral_uart_bb (
   wire [DEC_WD-1:0] reg_addr = {1'b0, per_addr[DEC_WD-2:0]};
 
   // Register address decode
-  wire [DEC_SZ-1:0] reg_dec      = (CTRL_D    &  {DEC_SZ{(reg_addr==(CTRL    >>1))}}) |
-                                   (STATUS_D  &  {DEC_SZ{(reg_addr==(STATUS  >>1))}}) |
-                                   (BAUD_LO_D &  {DEC_SZ{(reg_addr==(BAUD_LO >>1))}}) |
-                                   (BAUD_HI_D &  {DEC_SZ{(reg_addr==(BAUD_HI >>1))}}) |
-                                   (DATA_TX_D &  {DEC_SZ{(reg_addr==(DATA_TX >>1))}}) |
-                                   (DATA_RX_D &  {DEC_SZ{(reg_addr==(DATA_RX >>1))}});
+  wire [DEC_SZ-1:0] reg_dec;
+  assign reg_dec = (CTRL_D & {DEC_SZ{(reg_addr == (CTRL >> 1))}}) | (STATUS_D & {DEC_SZ{(reg_addr == (STATUS >> 1))}}) |
+    (BAUD_LO_D & {DEC_SZ{(reg_addr == (BAUD_LO >> 1))}}) | (BAUD_HI_D & {DEC_SZ{(reg_addr == (BAUD_HI >> 1))}}) |
+    (DATA_TX_D & {DEC_SZ{(reg_addr == (DATA_TX >> 1))}}) | (DATA_RX_D & {DEC_SZ{(reg_addr == (DATA_RX >> 1))}});
 
   // Read/Write probes
   wire reg_lo_write = per_we[0] & reg_sel;
@@ -128,10 +127,12 @@ module peripheral_uart_bb (
   // CTRL Register
   reg [7:0] ctrl;
 
-  wire ctrl_wr = CTRL[0] ? reg_hi_wr[CTRL] : reg_lo_wr[CTRL];
+  // Control register write strobe.
+  wire       ctrl_wr = CTRL[0] ? reg_hi_wr[CTRL] : reg_lo_wr[CTRL];
   wire [7:0] ctrl_nxt = CTRL[0] ? per_din[15:8] : per_din[7:0];
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Capture software writes to the UART control register.
+  always @(posedge mclk or posedge puc_rst) begin : p_control
     if (puc_rst) begin
       ctrl <= 8'h00;
     end else if (ctrl_wr) begin
@@ -139,36 +140,42 @@ module peripheral_uart_bb (
     end
   end
 
-  wire       ctrl_ien_tx_empty = ctrl[7];
-  wire       ctrl_ien_tx = ctrl[6];
-  wire       ctrl_ien_rx_ovflw = ctrl[5];
-  wire       ctrl_ien_rx = ctrl[4];
-  wire       ctrl_smclk_sel = ctrl[1];
-  wire       ctrl_en = ctrl[0];
+  // Decoded control bits for interrupt enables and UART operation.
+  wire ctrl_ien_tx_empty = ctrl[7];
+  wire ctrl_ien_tx = ctrl[6];
+  wire ctrl_ien_rx_ovflw = ctrl[5];
+  wire ctrl_ien_rx = ctrl[4];
+  wire ctrl_smclk_sel = ctrl[1];
+  wire ctrl_en = ctrl[0];
 
   // STATUS Register
   wire [7:0] status;
+  // Pending UART events and corresponding status bits.
   reg        status_tx_empty_pnd;
   reg        status_tx_pnd;
   reg        status_rx_ovflw_pnd;
   reg        status_rx_pnd;
+  // Live FIFO and transfer status.
   wire       status_tx_full;
   wire       status_tx_busy;
   wire       status_rx_busy;
 
+  // Status register write qualification.
   wire       status_wr = STATUS[0] ? reg_hi_wr[STATUS] : reg_lo_wr[STATUS];
   wire [7:0] status_nxt = STATUS[0] ? per_din[15:8] : per_din[7:0];
 
-  wire       status_tx_empty_pnd_clr = status_wr & status_nxt[7];
-  wire       status_tx_pnd_clr = status_wr & status_nxt[6];
-  wire       status_rx_ovflw_pnd_clr = status_wr & status_nxt[5];
-  wire       status_rx_pnd_clr = status_wr & status_nxt[4];
-  wire       status_tx_empty_pnd_set;
-  wire       status_tx_pnd_set;
-  wire       status_rx_ovflw_pnd_set;
-  wire       status_rx_pnd_set;
+  // Clear requests for pending interrupt sources.
+  wire status_tx_empty_pnd_clr = status_wr & status_nxt[7];
+  wire status_tx_pnd_clr = status_wr & status_nxt[6];
+  wire status_rx_ovflw_pnd_clr = status_wr & status_nxt[5];
+  wire status_rx_pnd_clr = status_wr & status_nxt[4];
+  wire status_tx_empty_pnd_set;
+  wire status_tx_pnd_set;
+  wire status_rx_ovflw_pnd_set;
+  wire status_rx_pnd_set;
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Track the pending TX empty request until its clear condition.
+  always @(posedge mclk or posedge puc_rst) begin : p_tx_empty_pending
     if (puc_rst) begin
       status_tx_empty_pnd <= 1'b0;
     end else if (status_tx_empty_pnd_set) begin
@@ -178,7 +185,8 @@ module peripheral_uart_bb (
     end
   end
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Track the pending TX request until its clear condition.
+  always @(posedge mclk or posedge puc_rst) begin : p_tx_pending
     if (puc_rst) begin
       status_tx_pnd <= 1'b0;
     end else if (status_tx_pnd_set) begin
@@ -188,7 +196,8 @@ module peripheral_uart_bb (
     end
   end
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Track the pending RX overflow request until its clear condition.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_overflow_pending
     if (puc_rst) begin
       status_rx_ovflw_pnd <= 1'b0;
     end else if (status_rx_ovflw_pnd_set) begin
@@ -198,7 +207,8 @@ module peripheral_uart_bb (
     end
   end
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Track the pending RX request until its clear condition.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_pending
     if (puc_rst) begin
       status_rx_pnd <= 1'b0;
     end else if (status_rx_pnd_set) begin
@@ -208,15 +218,26 @@ module peripheral_uart_bb (
     end
   end
 
-  assign status = {status_tx_empty_pnd, status_tx_pnd, status_rx_ovflw_pnd, status_rx_pnd, status_tx_full, status_tx_busy, 1'b0, status_rx_busy};
+  assign status = {
+    status_tx_empty_pnd,
+    status_tx_pnd,
+    status_rx_ovflw_pnd,
+    status_rx_pnd,
+    status_tx_full,
+    status_tx_busy,
+    1'b0,
+    status_rx_busy
+  };
 
   // BAUD_LO Register
-  reg  [7:0] baud_lo;
+  reg [7:0] baud_lo;
 
+  // Write enable for the lower divisor byte.
   wire       baud_lo_wr = BAUD_LO[0] ? reg_hi_wr[BAUD_LO] : reg_lo_wr[BAUD_LO];
   wire [7:0] baud_lo_nxt = BAUD_LO[0] ? per_din[15:8] : per_din[7:0];
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Update the low byte of the baud divisor.
+  always @(posedge mclk or posedge puc_rst) begin : p_baud_low
     if (puc_rst) begin
       baud_lo <= 8'h00;
     end else if (baud_lo_wr) begin
@@ -225,12 +246,14 @@ module peripheral_uart_bb (
   end
 
   // BAUD_HI Register
-  reg  [7:0] baud_hi;
+  reg [7:0] baud_hi;
 
+  // Write enable for the upper divisor byte.
   wire       baud_hi_wr = BAUD_HI[0] ? reg_hi_wr[BAUD_HI] : reg_lo_wr[BAUD_HI];
   wire [7:0] baud_hi_nxt = BAUD_HI[0] ? per_din[15:8] : per_din[7:0];
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Update the high byte of the baud divisor.
+  always @(posedge mclk or posedge puc_rst) begin : p_baud_high
     if (puc_rst) begin
       baud_hi <= 8'h00;
     end else if (baud_hi_wr) begin
@@ -238,15 +261,18 @@ module peripheral_uart_bb (
     end
   end
 
+  // Combine the two software-programmable divisor bytes.
   wire [15:0] baudrate = {baud_hi, baud_lo};
 
   // DATA_TX Register
-  reg  [ 7:0] data_tx;
+  reg [7:0] data_tx;
 
-  wire        data_tx_wr = DATA_TX[0] ? reg_hi_wr[DATA_TX] : reg_lo_wr[DATA_TX];
-  wire [ 7:0] data_tx_nxt = DATA_TX[0] ? per_din[15:8] : per_din[7:0];
+  // Transmit register write strobe.
+  wire       data_tx_wr = DATA_TX[0] ? reg_hi_wr[DATA_TX] : reg_lo_wr[DATA_TX];
+  wire [7:0] data_tx_nxt = DATA_TX[0] ? per_din[15:8] : per_din[7:0];
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Hold the byte written by software for transmission.
+  always @(posedge mclk or posedge puc_rst) begin : p_tx_data
     if (puc_rst) begin
       data_tx <= 8'h00;
     end else if (data_tx_wr) begin
@@ -257,9 +283,11 @@ module peripheral_uart_bb (
   // DATA_RX Register
   reg [7:0] data_rx;
 
+  // Shift register for the incoming byte.
   reg [7:0] rxfer_buf;
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Capture the completed receive byte for software.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_data
     if (puc_rst) begin
       data_rx <= 8'h00;
     end else if (status_rx_pnd_set) begin
@@ -285,6 +313,7 @@ module peripheral_uart_bb (
   // 5)  UART CLOCK SELECTION
   //////////////////////////////////////////////////////////////////////////////
 
+  // Clock enable for serial timing.
   wire uclk_en = ctrl_smclk_sel ? smclk_en : 1'b1;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -294,7 +323,8 @@ module peripheral_uart_bb (
   // Synchronize RXD input
   reg [1:0] data_sync;
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Synchronize the inverted receive pin before restoring its polarity.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_synchronizer
     if (puc_rst) begin
       data_sync <= 2'b00;
     end else begin
@@ -302,13 +332,16 @@ module peripheral_uart_bb (
     end
   end
 
+  // Inverted receive signal at the second synchronizer stage.
   wire uart_rxd_sync_n = data_sync[1];
 
+  // Invert the synchronized sample to recover serial line polarity.
   wire uart_rxd_sync = ~uart_rxd_sync_n;
 
   // RXD input buffer
-  reg  [1:0] rxd_buf;
-  always @(posedge mclk or posedge puc_rst) begin
+  reg [1:0] rxd_buf;
+  // Retain the prior serial samples for majority voting.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_history
     if (puc_rst) begin
       rxd_buf <= 2'h3;
     end else begin
@@ -317,12 +350,14 @@ module peripheral_uart_bb (
   end
 
   // Majority decision
-  reg        rxd_maj;
+  reg rxd_maj;
 
+  // Count high samples and compare against a two-of-three majority.
   wire [1:0] rxd_maj_cnt = {1'b0, uart_rxd_sync} + {1'b0, rxd_buf[0]} + {1'b0, rxd_buf[1]};
   wire       rxd_maj_nxt = (rxd_maj_cnt >= 2'b10);
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Register the majority of the three most recent serial samples.
+  always @(posedge mclk or posedge puc_rst) begin : p_majority_vote
     if (puc_rst) begin
       rxd_maj <= 1'b1;
     end else begin
@@ -330,22 +365,25 @@ module peripheral_uart_bb (
     end
   end
 
-  wire        rxd_s = rxd_maj;
-  wire        rxd_fe = rxd_maj & ~rxd_maj_nxt;
+  // Filtered receive data and falling-edge indication.
+  wire rxd_s = rxd_maj;
+  wire rxd_fe = rxd_maj & ~rxd_maj_nxt;
 
   //////////////////////////////////////////////////////////////////////////////
   // 6)  UART RECEIVE
   //////////////////////////////////////////////////////////////////////////////
 
   // RX Transfer counter
-  reg  [ 3:0] rxfer_bit;
-  reg  [15:0] rxfer_cnt;
+  reg [ 3:0] rxfer_bit;
+  reg [15:0] rxfer_cnt;
 
-  wire        rxfer_start = (rxfer_bit == 4'h0) & rxd_fe;
-  wire        rxfer_bit_inc = (rxfer_bit != 4'h0) & (rxfer_cnt == {16{1'b0}});
-  wire        rxfer_done = (rxfer_bit == 4'ha);
+  // Detect frame start, bit advances and receive completion.
+  wire rxfer_start = (rxfer_bit == 4'h0) & rxd_fe;
+  wire rxfer_bit_inc = (rxfer_bit != 4'h0) & (rxfer_cnt == {16{1'b0}});
+  wire rxfer_done = (rxfer_bit == 4'ha);
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Track the position of each bit within the incoming frame.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_bit_index
     if (puc_rst) begin
       rxfer_bit <= 4'h0;
     end else if (~ctrl_en) begin
@@ -361,7 +399,8 @@ module peripheral_uart_bb (
     end
   end
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Count input clock cycles between receive samples.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_timer
     if (puc_rst) begin
       rxfer_cnt <= {16{1'b0}};
     end else if (~ctrl_en) begin
@@ -380,7 +419,8 @@ module peripheral_uart_bb (
   // Receive buffer
   wire [7:0] rxfer_buf_nxt = {rxd_s, rxfer_buf[7:1]};
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Shift each sampled bit into the high end of the receive byte.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_shift
     if (puc_rst) begin
       rxfer_buf <= 8'h00;
     end else if (~ctrl_en) begin
@@ -397,7 +437,8 @@ module peripheral_uart_bb (
   // Edge detection required for the case when
   // the transmit base clock is SMCLK
   reg rxfer_done_dly;
-  always @(posedge mclk or posedge puc_rst) begin
+  // Delay receive completion for edge detection.
+  always @(posedge mclk or posedge puc_rst) begin : p_rx_completion
     if (puc_rst) begin
       rxfer_done_dly <= 1'b0;
     end else begin
@@ -415,9 +456,11 @@ module peripheral_uart_bb (
 
   // TX Transfer start detection
   reg  txfer_triggered;
+  // Start a frame when the transmitter is idle with a queued byte.
   wire txfer_start;
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Remember a queued write until transmission starts.
+  always @(posedge mclk or posedge puc_rst) begin : p_tx_trigger
     if (puc_rst) begin
       txfer_triggered <= 1'b0;
     end else if (data_tx_wr) begin
@@ -432,10 +475,12 @@ module peripheral_uart_bb (
   reg [15:0] txfer_cnt;
 
   assign txfer_start = (txfer_bit == 4'h0) & txfer_triggered;
+  // Generate transmit bit advances and end-of-frame indication.
   wire txfer_bit_inc = (txfer_bit != 4'h0) & (txfer_cnt == {16{1'b0}});
   wire txfer_done = (txfer_bit == 4'hb);
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Track the position of each bit within the outgoing frame.
+  always @(posedge mclk or posedge puc_rst) begin : p_tx_bit_index
     if (puc_rst) begin
       txfer_bit <= 4'h0;
     end else if (~ctrl_en) begin
@@ -451,7 +496,8 @@ module peripheral_uart_bb (
     end
   end
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Count input clock cycles between transmit bits.
+  always @(posedge mclk or posedge puc_rst) begin : p_tx_timer
     if (puc_rst) begin
       txfer_cnt <= {16{1'b0}};
     end else if (~ctrl_en) begin
@@ -468,11 +514,13 @@ module peripheral_uart_bb (
   end
 
   // Transmit buffer
-  reg  [8:0] txfer_buf;
+  reg [8:0] txfer_buf;
 
+  // Shift in an idle high level while sending the low bit.
   wire [8:0] txfer_buf_nxt = {1'b1, txfer_buf[8:1]};
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Serialize the pending byte least significant bit first.
+  always @(posedge mclk or posedge puc_rst) begin : p_tx_shift
     if (puc_rst) begin
       txfer_buf <= 9'h1ff;
     end else if (~ctrl_en) begin
@@ -493,7 +541,8 @@ module peripheral_uart_bb (
   // Edge detection required for the case when
   // the transmit base clock is SMCLK
   reg txfer_done_dly;
-  always @(posedge mclk or posedge puc_rst) begin
+  // Delay transmit completion for edge detection.
+  always @(posedge mclk or posedge puc_rst) begin : p_tx_completion
     if (puc_rst) begin
       txfer_done_dly <= 1'b0;
     end else begin
@@ -512,9 +561,9 @@ module peripheral_uart_bb (
 
   // Receive interrupt can be generated with the completion of a received byte
   // or an overflow occures.
-  assign irq_uart_rx             = (status_rx_pnd & ctrl_ien_rx) | (status_rx_ovflw_pnd & ctrl_ien_rx_ovflw);
+  assign irq_uart_rx = (status_rx_pnd & ctrl_ien_rx) | (status_rx_ovflw_pnd & ctrl_ien_rx_ovflw);
 
   // Transmit interrupt can be generated with the transmition completion of
   // a byte or when the tranmit buffer is empty (i.e. nothing left to transmit)
-  assign irq_uart_tx             = (status_tx_pnd & ctrl_ien_tx) | (status_tx_empty_pnd & ctrl_ien_tx_empty);
+  assign irq_uart_tx = (status_tx_pnd & ctrl_ien_tx) | (status_tx_empty_pnd & ctrl_ien_tx_empty);
 endmodule  // peripheral_uart_bb

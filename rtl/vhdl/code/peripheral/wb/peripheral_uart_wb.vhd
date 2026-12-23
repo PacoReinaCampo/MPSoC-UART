@@ -42,45 +42,50 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_wb_pkg.all;
 
-use work.peripheral_wb_pkg.all;
+-- UART with a Wishbone register interface.
 
 entity peripheral_uart_wb is
   generic (
+    -- Simulation control for the UART datapath.
     SIM   : integer := 0;
     DEBUG : integer := 0
-    );
+  );
   port (
-    wb_clk_i : in std_logic;
-    wb_rst_i : in std_logic;
+    -- Wishbone clock, reset and bus signals.
+    wb_clk_i : in    std_logic;
+    wb_rst_i : in    std_logic;
 
     -- WISHBONE interface
-    wb_adr_i : in  std_logic_vector(2 downto 0);
-    wb_dat_i : in  std_logic_vector(7 downto 0);
-    wb_dat_o : out std_logic_vector(7 downto 0);
-    wb_we_i  : in  std_logic;
-    wb_stb_i : in  std_logic;
-    wb_cyc_i : in  std_logic;
-    wb_sel_i : in  std_logic_vector(3 downto 0);
-    wb_ack_o : out std_logic;
-    int_o    : out std_logic;
+    wb_adr_i : in    std_logic_vector(2 downto 0);
+    wb_dat_i : in    std_logic_vector(7 downto 0);
+    wb_dat_o : out   std_logic_vector(7 downto 0);
+    wb_we_i  : in    std_logic;
+    wb_stb_i : in    std_logic;
+    wb_cyc_i : in    std_logic;
+    wb_sel_i : in    std_logic_vector(3 downto 0);
+    wb_ack_o : out   std_logic;
+    int_o    : out   std_logic;
 
     -- UART  signals
-    srx_pad_i : in  std_logic;
-    stx_pad_o : out std_logic;
-    rts_pad_o : out std_logic;
-    cts_pad_i : in  std_logic;
-    dtr_pad_o : out std_logic;
-    dsr_pad_i : in  std_logic;
-    ri_pad_i  : in  std_logic;
-    dcd_pad_i : in  std_logic;
+    srx_pad_i : in    std_logic;
+    stx_pad_o : out   std_logic;
+    rts_pad_o : out   std_logic;
+    cts_pad_i : in    std_logic;
+    dtr_pad_o : out   std_logic;
+    dsr_pad_i : in    std_logic;
+    ri_pad_i  : in    std_logic;
+    dcd_pad_i : in    std_logic;
 
     -- optional baudrate output
-    baud_o : out std_logic
-    );
-end peripheral_uart_wb;
+    baud_o : out   std_logic
+  );
+end entity peripheral_uart_wb;
+
+-- Connect the Wishbone register bank to transmit, receive and interrupt logic.
 
 architecture rtl of peripheral_uart_wb is
 
@@ -90,70 +95,76 @@ architecture rtl of peripheral_uart_wb is
 
   component peripheral_uart_bridge_wb
     port (
-      clk : in std_logic;
+      -- Wishbone clock, reset and bus signals.
+      clk : in    std_logic;
 
-      -- WISHBONE interface  
-      wb_rst_i : in std_logic;
-      wb_we_i  : in std_logic;
-      wb_stb_i : in std_logic;
-      wb_cyc_i : in std_logic;
-      wb_sel_i : in std_logic_vector(3 downto 0);
-      wb_adr_i : in std_logic_vector(2 downto 0);  -- WISHBONE address line
+      -- WISHBONE interface
+      wb_rst_i : in    std_logic;
+      wb_we_i  : in    std_logic;
+      wb_stb_i : in    std_logic;
+      wb_cyc_i : in    std_logic;
+      wb_sel_i : in    std_logic_vector(3 downto 0);
+      wb_adr_i : in    std_logic_vector(2 downto 0); -- WISHBONE address line
 
-      wb_dat_i   : in  std_logic_vector(7 downto 0);  -- input WISHBONE bus 
-      wb_dat_o   : out std_logic_vector(7 downto 0);
-      wb_adr_int : out std_logic_vector(2 downto 0);  -- internal signal for address bus
-      wb_dat8_o  : in  std_logic_vector(7 downto 0);  -- internal 8 bit output to be put into wb_dat_o
-      wb_dat8_i  : out std_logic_vector(7 downto 0);
-      wb_dat32_o : in  std_logic_vector(31 downto 0);  -- 32 bit data output (for debug interface)
-      wb_ack_o   : out std_logic;
-      we_o       : out std_logic;
-      re_o       : out std_logic
-      );
-  end component;
+      wb_dat_i   : in    std_logic_vector(7 downto 0);  -- input WISHBONE bus
+      wb_dat_o   : out   std_logic_vector(7 downto 0);
+      wb_adr_int : out   std_logic_vector(2 downto 0);  -- internal signal for address bus
+      wb_dat8_o  : in    std_logic_vector(7 downto 0);  -- internal 8 bit output to be put into wb_dat_o
+      wb_dat8_i  : out   std_logic_vector(7 downto 0);
+      wb_dat32_o : in    std_logic_vector(31 downto 0); -- 32 bit data output (for debug interface)
+      wb_ack_o   : out   std_logic;
+      we_o       : out   std_logic;
+      re_o       : out   std_logic
+    );
+  end component peripheral_uart_bridge_wb;
 
   component peripheral_uart_regs_wb
     generic (
+      -- Simulation control for the UART datapath.
       SIM : integer := 0
-      );
+    );
     port (
-      clk       : in  std_logic;
-      wb_rst_i  : in  std_logic;
-      wb_addr_i : in  std_logic_vector(2 downto 0);
-      wb_dat_i  : in  std_logic_vector(7 downto 0);
-      wb_dat_o  : out std_logic_vector(7 downto 0);
-      wb_we_i   : in  std_logic;
-      wb_re_i   : in  std_logic;
+      -- Wishbone clock, reset and bus signals.
+      clk       : in    std_logic;
+      wb_rst_i  : in    std_logic;
+      wb_addr_i : in    std_logic_vector(2 downto 0);
+      wb_dat_i  : in    std_logic_vector(7 downto 0);
+      wb_dat_o  : out   std_logic_vector(7 downto 0);
+      wb_we_i   : in    std_logic;
+      wb_re_i   : in    std_logic;
 
-      stx_pad_o : out std_logic;
-      srx_pad_i : in  std_logic;
+      -- Serial data and frame control.
+      stx_pad_o : out   std_logic;
+      srx_pad_i : in    std_logic;
 
-      modem_inputs : in  std_logic_vector(3 downto 0);
-      rts_pad_o    : out std_logic;
-      dtr_pad_o    : out std_logic;
-      int_o        : out std_logic;
-      baud_o       : out std_logic
-      );
-  end component;
+      -- Modem control, status and interrupt connections.
+      modem_inputs : in    std_logic_vector(3 downto 0);
+      rts_pad_o    : out   std_logic;
+      dtr_pad_o    : out   std_logic;
+      int_o        : out   std_logic;
+      baud_o       : out   std_logic
+    );
+  end component peripheral_uart_regs_wb;
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal wb_dat8_i  : std_logic_vector(7 downto 0);  -- 8-bit internal data input
-  signal wb_dat8_o  : std_logic_vector(7 downto 0);  -- 8-bit internal data output output
+  signal wb_dat8_i  : std_logic_vector(7 downto 0); -- 8-bit internal data input
+  signal wb_dat8_o  : std_logic_vector(7 downto 0); -- 8-bit internal data output output
   signal wb_adr_int : std_logic_vector(2 downto 0);
-  signal we_o       : std_logic;        -- Write enable for registers
-  signal re_o       : std_logic;        -- Read enable for registers
+  signal we_o       : std_logic;                    -- Write enable for registers
+  signal re_o       : std_logic;                    -- Read enable for registers
 
   signal modem_inputs : std_logic_vector(3 downto 0);
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
   -- WISHBONE interface module
-  uart_bridge_wb : peripheral_uart_bridge_wb
+  u_uart_bridge_wb : peripheral_uart_bridge_wb
     port map (
       clk        => wb_clk_i,
       wb_rst_i   => wb_rst_i,
@@ -171,13 +182,14 @@ begin
       wb_adr_int => wb_adr_int,
       we_o       => we_o,
       re_o       => re_o
-      );
+    );
 
   -- Registers
-  uart_regs_wb : peripheral_uart_regs_wb
+  -- Connect bus register accesses to modem and serial control.
+  u_uart_regs_wb : peripheral_uart_regs_wb
     generic map (
       SIM => SIM
-      )
+    )
     port map (
       clk       => wb_clk_i,
       wb_rst_i  => wb_rst_i,
@@ -195,7 +207,8 @@ begin
       dtr_pad_o    => dtr_pad_o,
       int_o        => int_o,
       baud_o       => baud_o
-      );
+    );
 
   modem_inputs <= (cts_pad_i & dsr_pad_i & ri_pad_i & dcd_pad_i);
-end rtl;
+
+end architecture rtl;

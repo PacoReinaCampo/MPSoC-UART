@@ -42,40 +42,41 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
+-- Wishbone UART register offsets, field positions and FIFO sizes.
 package peripheral_uart_pkg is
 
   -- Register addresses
-  constant UART_REG_RB  : std_logic_vector(2 downto 0) := "000";  -- receiver buffer
-  constant UART_REG_TR  : std_logic_vector(2 downto 0) := "000";  -- transmitter
-  constant UART_REG_IE  : std_logic_vector(2 downto 0) := "001";  -- Interrupt enable
-  constant UART_REG_II  : std_logic_vector(2 downto 0) := "010";  -- Interrupt identification
-  constant UART_REG_FC  : std_logic_vector(2 downto 0) := "010";  -- FIFO control
-  constant UART_REG_LC  : std_logic_vector(2 downto 0) := "011";  -- Line Control
-  constant UART_REG_MC  : std_logic_vector(2 downto 0) := "100";  -- Modem control
-  constant UART_REG_LS  : std_logic_vector(2 downto 0) := "101";  -- Line status
-  constant UART_REG_MS  : std_logic_vector(2 downto 0) := "110";  -- Modem status
-  constant UART_REG_SR  : std_logic_vector(2 downto 0) := "111";  -- Scratch register
-  constant UART_REG_DL1 : std_logic_vector(2 downto 0) := "000";  -- Divisor latch bytes (1-2)
+  constant UART_REG_RB  : std_logic_vector(2 downto 0) := "000"; -- receiver buffer
+  constant UART_REG_TR  : std_logic_vector(2 downto 0) := "000"; -- transmitter
+  constant UART_REG_IE  : std_logic_vector(2 downto 0) := "001"; -- Interrupt enable
+  constant UART_REG_II  : std_logic_vector(2 downto 0) := "010"; -- Interrupt identification
+  constant UART_REG_FC  : std_logic_vector(2 downto 0) := "010"; -- FIFO control
+  constant UART_REG_LC  : std_logic_vector(2 downto 0) := "011"; -- Line Control
+  constant UART_REG_MC  : std_logic_vector(2 downto 0) := "100"; -- Modem control
+  constant UART_REG_LS  : std_logic_vector(2 downto 0) := "101"; -- Line status
+  constant UART_REG_MS  : std_logic_vector(2 downto 0) := "110"; -- Modem status
+  constant UART_REG_SR  : std_logic_vector(2 downto 0) := "111"; -- Scratch register
+  constant UART_REG_DL1 : std_logic_vector(2 downto 0) := "000"; -- Divisor latch bytes (1-2)
   constant UART_REG_DL2 : std_logic_vector(2 downto 0) := "001";
 
   -- Interrupt Enable register bits
-  constant UART_IE_RDA  : integer := 0;  -- Received Data available interrupt
-  constant UART_IE_THRE : integer := 1;  -- Transmitter Holding Register empty interrupt
-  constant UART_IE_RLS  : integer := 2;  -- Receiver Line Status Interrupt
-  constant UART_IE_MS   : integer := 3;  -- Modem Status Interrupt
+  constant UART_IE_RDA  : integer := 0; -- Received Data available interrupt
+  constant UART_IE_THRE : integer := 1; -- Transmitter Holding Register empty interrupt
+  constant UART_IE_RLS  : integer := 2; -- Receiver Line Status Interrupt
+  constant UART_IE_MS   : integer := 3; -- Modem Status Interrupt
 
   -- Interrupt Identification register bits
-  constant UART_II_IP : integer := 0;   -- Interrupt pending when 0
+  constant UART_II_IP : integer := 0; -- Interrupt pending when 0
 
   -- Interrupt identification values for bits 3:1
-  constant UART_II_RLS  : std_logic_vector(2 downto 0) := "011";  -- Receiver Line Status
-  constant UART_II_RDA  : std_logic_vector(2 downto 0) := "010";  -- Receiver Data available
-  constant UART_II_TI   : std_logic_vector(2 downto 0) := "110";  -- Timeout Indication
-  constant UART_II_THRE : std_logic_vector(2 downto 0) := "001";  -- Transmitter Holding Register empty
-  constant UART_II_MS   : std_logic_vector(2 downto 0) := "000";  -- Modem Status
+  constant UART_II_RLS  : std_logic_vector(2 downto 0) := "011"; -- Receiver Line Status
+  constant UART_II_RDA  : std_logic_vector(2 downto 0) := "010"; -- Receiver Data available
+  constant UART_II_TI   : std_logic_vector(2 downto 0) := "110"; -- Timeout Indication
+  constant UART_II_THRE : std_logic_vector(2 downto 0) := "001"; -- Transmitter Holding Register empty
+  constant UART_II_MS   : std_logic_vector(2 downto 0) := "000"; -- Modem Status
 
   -- FIFO Control Register bits
 
@@ -86,36 +87,36 @@ package peripheral_uart_pkg is
   constant UART_FC_14 : std_logic_vector(1 downto 0) := "11";
 
   -- Line Control register bits
-  constant UART_LC_SB : integer := 2;   -- stop bits
-  constant UART_LC_PE : integer := 3;   -- parity enable
-  constant UART_LC_EP : integer := 4;   -- even parity
-  constant UART_LC_SP : integer := 5;   -- stick parity
-  constant UART_LC_BC : integer := 6;   -- Break control
-  constant UART_LC_DL : integer := 7;   -- Divisor Latch access bit
+  constant UART_LC_SB : integer := 2; -- stop bits
+  constant UART_LC_PE : integer := 3; -- parity enable
+  constant UART_LC_EP : integer := 4; -- even parity
+  constant UART_LC_SP : integer := 5; -- stick parity
+  constant UART_LC_BC : integer := 6; -- Break control
+  constant UART_LC_DL : integer := 7; -- Divisor Latch access bit
 
   -- Modem Control register bits
   constant UART_MC_DTR  : integer := 0;
   constant UART_MC_RTS  : integer := 1;
   constant UART_MC_OUT1 : integer := 2;
   constant UART_MC_OUT2 : integer := 3;
-  constant UART_MC_LB   : integer := 4;  -- Loopback mode
+  constant UART_MC_LB   : integer := 4; -- Loopback mode
 
   -- Line Status Register bits
-  constant UART_LS_DR  : integer := 0;  -- Data ready
-  constant UART_LS_OE  : integer := 1;  -- Overrun Error
-  constant UART_LS_PE  : integer := 2;  -- Parity Error
-  constant UART_LS_FE  : integer := 3;  -- Framing Error
-  constant UART_LS_BI  : integer := 4;  -- Break interrupt
-  constant UART_LS_TFE : integer := 5;  -- Transmit FIFO is empty
-  constant UART_LS_TE  : integer := 6;  -- Transmitter Empty indicator
-  constant UART_LS_EI  : integer := 7;  -- Error indicator
+  constant UART_LS_DR  : integer := 0; -- Data ready
+  constant UART_LS_OE  : integer := 1; -- Overrun Error
+  constant UART_LS_PE  : integer := 2; -- Parity Error
+  constant UART_LS_FE  : integer := 3; -- Framing Error
+  constant UART_LS_BI  : integer := 4; -- Break interrupt
+  constant UART_LS_TFE : integer := 5; -- Transmit FIFO is empty
+  constant UART_LS_TE  : integer := 6; -- Transmitter Empty indicator
+  constant UART_LS_EI  : integer := 7; -- Error indicator
 
   -- Modem Status Register bits
-  constant UART_MS_DCTS : integer := 0;  -- Delta signals
+  constant UART_MS_DCTS : integer := 0; -- Delta signals
   constant UART_MS_DDSR : integer := 1;
   constant UART_MS_TERI : integer := 2;
   constant UART_MS_DDCD : integer := 3;
-  constant UART_MS_CCTS : integer := 4;  -- Complement signals
+  constant UART_MS_CCTS : integer := 4; -- Complement signals
   constant UART_MS_CDSR : integer := 5;
   constant UART_MS_CRI  : integer := 6;
   constant UART_MS_CDCD : integer := 7;
@@ -129,8 +130,8 @@ package peripheral_uart_pkg is
   -- receiver fifo has width 11 because it has break, parity and framing error bits
   constant UART_FIFO_REC_WIDTH : integer := 11;
 
-  constant VERBOSE_WB          : integer := 0;  -- All activity on the WISHBONE is recorded
-  constant VERBOSE_LINE_STATUS : integer := 0;  -- Details about the lsr (line status register)
-  constant FAST_TEST           : integer := 1;  -- 64/1024 packets are sent
+  constant VERBOSE_WB          : integer := 0; -- All activity on the WISHBONE is recorded
+  constant VERBOSE_LINE_STATUS : integer := 0; -- Details about the lsr (line status register)
+  constant FAST_TEST           : integer := 1; -- 64/1024 packets are sent
 
-end peripheral_uart_pkg;
+end package peripheral_uart_pkg;

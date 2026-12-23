@@ -41,9 +41,20 @@
 
 import peripheral_ahb4_pkg::*;
 
+// Drive AHB4 transactions and check responses from the UART.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic hclk
 );
+  // UART register offsets, including aliases controlled by DLAB.
+  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
+  localparam [31:0] REG_IER_DLM = 32'h0000_0004;
+  localparam [31:0] REG_IIR_FCR = 32'h0000_0008;
+  localparam [31:0] REG_LCR = 32'h0000_000C;
+  localparam [31:0] REG_LSR = 32'h0000_0014;
+  localparam [31:0] REG_SCR = 32'h0000_001C;
+
+  // Reset, address phase controls and data phase responses.
   logic        hresetn;
   logic        hsel;
   logic [31:0] haddr;
@@ -59,13 +70,7 @@ interface peripheral_design_if (
   logic        hresp;
   logic [31:0] hrdata;
 
-  localparam [31:0] REG_RBR_THR_DLL = 32'h0000_0000;
-  localparam [31:0] REG_IER_DLM     = 32'h0000_0004;
-  localparam [31:0] REG_IIR_FCR     = 32'h0000_0008;
-  localparam [31:0] REG_LCR         = 32'h0000_000C;
-  localparam [31:0] REG_LSR         = 32'h0000_0014;
-  localparam [31:0] REG_SCR         = 32'h0000_001C;
-
+  // Initialize the bus and release reset on a falling clock edge.
   task automatic reset_bus;
     hresetn   = 1'b0;
     hsel      = 1'b0;
@@ -83,7 +88,11 @@ interface peripheral_design_if (
     repeat (2) @(negedge hclk);
   endtask
 
-  task automatic write_transfer(input logic [31:0] address, input logic [31:0] data, input logic [2:0] size);
+  // Drive the address and data phases of a transfer with the requested size.
+  task automatic write_transfer(input logic [31:0] address,  // Target address.
+                                input logic [31:0] data,  // Write payload.
+                                input logic [2:0] size  // Transfer size.
+                                  );
     @(negedge hclk);
     hsel   = 1'b1;
     haddr  = address;
@@ -102,7 +111,10 @@ interface peripheral_design_if (
       $fatal(1, "AHB4 UART write at %h failed (hreadyout=%b hresp=%b)", address, hreadyout, hresp);
   endtask
 
-  task automatic read_word(input logic [31:0] address, output logic [31:0] data_out);
+  // Read one word and check the response.
+  task automatic read_word(input logic [31:0] address,  // Target address.
+                           output logic [31:0] data_out  // Sampled readback.
+                             );
     @(negedge hclk);
     hsel   = 1'b1;
     haddr  = address;
@@ -121,14 +133,21 @@ interface peripheral_design_if (
     data_out = hrdata;
   endtask
 
-  task automatic read_transfer(input logic [31:0] address, input logic [31:0] expected);
+  // Compare the read response with the expected word.
+  task automatic read_transfer(input logic [31:0] address,  // Target address.
+                               input logic [31:0] expected  // Expected readback.
+                                 );
+    // Readback value used for the comparison.
     logic [31:0] rval;
     read_word(address, rval);
-    if (rval !== expected)
-      $fatal(1, "AHB4 UART read at %h returned %h, expected %h", address, rval, expected);
+    if (rval !== expected) $fatal(1, "AHB4 UART read at %h returned %h, expected %h", address, rval, expected);
   endtask
 
-  task automatic loopback_byte(input logic [7:0] tx_byte);
+  // Transmit a byte, poll for receive completion and check the returned data.
+  task automatic loopback_byte(
+  // Byte expected on the receive path.
+                               input logic [7:0] tx_byte);
+    // Status and data samples for bounded receive polling.
     logic [31:0] lsr_val;
     logic [31:0] rx_val;
     int          polls;
@@ -141,24 +160,25 @@ interface peripheral_design_if (
     end
     if (!got_rx) $fatal(1, "AHB4 UART RX timeout waiting for byte %h", tx_byte);
     read_word(REG_RBR_THR_DLL, rx_val);
-    if (rx_val[7:0] !== tx_byte)
-      $fatal(1, "AHB4 UART loopback mismatch: got %h expected %h", rx_val[7:0], tx_byte);
+    if (rx_val[7:0] !== tx_byte) $fatal(1, "AHB4 UART loopback mismatch: got %h expected %h", rx_val[7:0], tx_byte);
   endtask
 
+  // Reset the bus and exercise the UART registers and serial loopback.
   task automatic run;
+    // Start each directed sequence from idle bus signals.
     reset_bus();
     // Configure baud divisor = 2, 8N1
     write_transfer(REG_LCR, 32'h0000_0083, HSIZE_WORD);
-    read_transfer (REG_LCR, 32'h0000_0083);
+    read_transfer(REG_LCR, 32'h0000_0083);
     write_transfer(REG_RBR_THR_DLL, 32'h0000_0002, HSIZE_WORD);
-    read_transfer (REG_RBR_THR_DLL, 32'h0000_0002);
+    read_transfer(REG_RBR_THR_DLL, 32'h0000_0002);
     write_transfer(REG_IER_DLM, 32'h0000_0000, HSIZE_WORD);
-    read_transfer (REG_IER_DLM, 32'h0000_0000);
+    read_transfer(REG_IER_DLM, 32'h0000_0000);
     write_transfer(REG_LCR, 32'h0000_0003, HSIZE_WORD);
-    read_transfer (REG_LCR, 32'h0000_0003);
+    read_transfer(REG_LCR, 32'h0000_0003);
     // Scratch register check & FIFO reset
     write_transfer(REG_SCR, 32'h0000_005A, HSIZE_WORD);
-    read_transfer (REG_SCR, 32'h0000_005A);
+    read_transfer(REG_SCR, 32'h0000_005A);
     write_transfer(REG_IIR_FCR, 32'h0000_0007, HSIZE_WORD);
     // Serial TX->RX loopback
     loopback_byte(8'hA5);

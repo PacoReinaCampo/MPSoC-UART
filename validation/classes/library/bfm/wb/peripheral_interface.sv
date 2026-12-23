@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the Wishbone bus between the driver, monitor and memory model.
 interface peripheral_design_if (
+  // Bus clock supplied by the testbench.
   input logic wb_clk_i
 );
+  // Reset and Wishbone request and response signals.
   logic                     wb_rst_i;
   logic [WB_ADDR_WIDTH-1:0] wb_adr_i;
   logic [WB_DATA_WIDTH-1:0] wb_dat_i;

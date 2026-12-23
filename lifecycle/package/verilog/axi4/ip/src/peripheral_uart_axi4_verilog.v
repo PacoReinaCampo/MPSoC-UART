@@ -38,70 +38,71 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose the AXI4 UART through the packaged Verilog pin interface.
 module peripheral_uart_axi4_verilog (
   // Global Signals
-  input  wire        s_axi_aclk,
-  input  wire        s_axi_aresetn,
+  input wire s_axi_aclk,
+  input wire s_axi_aresetn,
 
   // Write Address Channel
-  input  wire [3:0]  s_axi_awid,
+  input  wire [ 3:0] s_axi_awid,
   input  wire [11:0] s_axi_awaddr,
-  input  wire [7:0]  s_axi_awlen,
-  input  wire [2:0]  s_axi_awsize,
-  input  wire [1:0]  s_axi_awburst,
+  input  wire [ 7:0] s_axi_awlen,
+  input  wire [ 2:0] s_axi_awsize,
+  input  wire [ 1:0] s_axi_awburst,
   input  wire        s_axi_awlock,
-  input  wire [3:0]  s_axi_awcache,
-  input  wire [2:0]  s_axi_awprot,
-  input  wire [3:0]  s_axi_awqos,
-  input  wire [3:0]  s_axi_awregion,
+  input  wire [ 3:0] s_axi_awcache,
+  input  wire [ 2:0] s_axi_awprot,
+  input  wire [ 3:0] s_axi_awqos,
+  input  wire [ 3:0] s_axi_awregion,
   input  wire        s_axi_awvalid,
   output wire        s_axi_awready,
 
   // Write Data Channel
   input  wire [31:0] s_axi_wdata,
-  input  wire [3:0]  s_axi_wstrb,
+  input  wire [ 3:0] s_axi_wstrb,
   input  wire        s_axi_wlast,
   input  wire        s_axi_wvalid,
   output wire        s_axi_wready,
 
   // Write Response Channel
-  output wire [3:0]  s_axi_bid,
-  output wire [1:0]  s_axi_bresp,
-  output wire        s_axi_bvalid,
-  input  wire        s_axi_bready,
+  output wire [3:0] s_axi_bid,
+  output wire [1:0] s_axi_bresp,
+  output wire       s_axi_bvalid,
+  input  wire       s_axi_bready,
 
   // Read Address Channel
-  input  wire [3:0]  s_axi_arid,
+  input  wire [ 3:0] s_axi_arid,
   input  wire [11:0] s_axi_araddr,
-  input  wire [7:0]  s_axi_arlen,
-  input  wire [2:0]  s_axi_arsize,
-  input  wire [1:0]  s_axi_arburst,
+  input  wire [ 7:0] s_axi_arlen,
+  input  wire [ 2:0] s_axi_arsize,
+  input  wire [ 1:0] s_axi_arburst,
   input  wire        s_axi_arlock,
-  input  wire [3:0]  s_axi_arcache,
-  input  wire [2:0]  s_axi_arprot,
-  input  wire [3:0]  s_axi_arqos,
-  input  wire [3:0]  s_axi_arregion,
+  input  wire [ 3:0] s_axi_arcache,
+  input  wire [ 2:0] s_axi_arprot,
+  input  wire [ 3:0] s_axi_arqos,
+  input  wire [ 3:0] s_axi_arregion,
   input  wire        s_axi_arvalid,
   output wire        s_axi_arready,
 
   // Read Data Channel
-  output wire [3:0]  s_axi_rid,
+  output wire [ 3:0] s_axi_rid,
   output wire [31:0] s_axi_rdata,
-  output wire [1:0]  s_axi_rresp,
+  output wire [ 1:0] s_axi_rresp,
   output wire        s_axi_rlast,
   output wire        s_axi_rvalid,
   input  wire        s_axi_rready,
 
   // UART Signals
-  input  wire        rx_i,    // Receiver input
-  output wire        tx_o,    // Transmitter output
-  output wire        event_o  // Interrupt/event output
+  input  wire rx_i,    // Receiver input
+  output wire tx_o,    // Transmitter output
+  output wire event_o  // Interrupt/event output
 );
 
   // Each UART register occupies the low byte of a 32-bit AXI word.
   peripheral_uart_axi4 #(
     .AXI_ADDR_WIDTH(12)
-  ) peripheral_uart_axi4_i (
+  ) u_uart_axi4 (
     .aclk    (s_axi_aclk),
     .aresetn (s_axi_aresetn),
     .awid    (s_axi_awid),

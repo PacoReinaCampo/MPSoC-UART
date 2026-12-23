@@ -38,17 +38,18 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the TL master port contract without driving transactions.
 module peripheral_bfm_master_tl #(
-  parameter TL_AW    = 32,                       // Address width in bits
-  parameter TL_DW    = 32,                       // Data width in bits
-  parameter TL_SRCW  = 8,                        // Source id width in bits
-  parameter TL_SINKW = 1,                        // Sink id width in bits
-  parameter TL_DBW   = (TL_DW >> 3),             // Data mask width in bits
-  parameter TL_SZW   = $clog2($clog2(TL_DBW)+1)  // Size width in bits
+  parameter TL_AW    = 32,                         // Address width in bits
+  parameter TL_DW    = 32,                         // Data width in bits
+  parameter TL_SRCW  = 8,                          // Source id width in bits
+  parameter TL_SINKW = 1,                          // Sink id width in bits
+  parameter TL_DBW   = (TL_DW >> 3),               // Data mask width in bits
+  parameter TL_SZW   = $clog2($clog2(TL_DBW) + 1)  // Size width in bits
 ) (
   // Global Signals
-  input  logic                clk,
-  input  logic                rstn,
+  input logic clk,
+  input logic rstn,
 
   // Channel A Signals (Mandatory)
   output logic [         2:0] a_opcode,
